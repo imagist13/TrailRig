@@ -21,7 +21,12 @@ from trailrig.external.contracts import (
     ExternalHarnessEngine,
     ExternalRolloutBatch,
 )
-from trailrig.external.rewards import ExternalCounterReward, PiArtifactReward
+from trailrig.external.rewards import (
+    ExternalCounterReward,
+    HostHumanEvalReward,
+    HumanEvalReward,
+    PiArtifactReward,
+)
 from trailrig.external.runner import LocalHarnessRunner
 from trailrig.external.trainer import HarnessGRPOTrainer
 from trailrig.gateway.backends import (
@@ -365,8 +370,21 @@ def _external_reward(config: ExternalConfig) -> Any:
         return ExternalCounterReward()
     elif reward_kind == "files":
         return PiArtifactReward()
+    elif reward_kind == "humaneval":
+        return HumanEvalReward(
+            str(
+                config.reward.get(
+                    "image",
+                    config.harness.container_image or "trailrig-pi:local",
+                )
+            ),
+            timeout_seconds=int(config.reward.get("timeout_seconds", 15)),
+        )
+    elif reward_kind == "host_humaneval":
+        return HostHumanEvalReward(timeout_seconds=int(config.reward.get("timeout_seconds", 15)))
     raise ConfigurationError(
-        f"unsupported external reward {reward_kind!r}; available: counter, files"
+        f"unsupported external reward {reward_kind!r}; "
+        "available: counter, files, humaneval, host_humaneval"
     )
 
 
@@ -643,6 +661,7 @@ def command_worker(args: argparse.Namespace) -> int:
         output_dir=Path(args.output_dir).resolve() if args.output_dir else None,
         max_jobs=args.max_jobs,
         poll_seconds=args.poll_seconds,
+        model_path=args.model_path,
     )
     return 0
 
@@ -660,6 +679,10 @@ def command_distributed_smoke(args: argparse.Namespace) -> int:
         max_tasks=args.max_tasks,
         split=args.split,
         timeout_seconds=args.timeout_seconds,
+        train=not args.no_train,
+        model_path=args.model_path,
+        task_id=args.task_id,
+        group_size=args.group_size,
     )
     print(json.dumps(to_jsonable(payload), indent=2))
     return 0
@@ -777,6 +800,7 @@ def build_parser() -> argparse.ArgumentParser:
     worker_parser.add_argument("--output-dir")
     worker_parser.add_argument("--max-jobs", type=int)
     worker_parser.add_argument("--poll-seconds", type=float, default=1.0)
+    worker_parser.add_argument("--model-path")
     worker_parser.set_defaults(handler=command_worker)
 
     distributed_parser = subparsers.add_parser(
@@ -788,6 +812,10 @@ def build_parser() -> argparse.ArgumentParser:
     distributed_parser.add_argument("--max-tasks", type=int, default=1)
     distributed_parser.add_argument("--split", choices=("train", "dev", "test"))
     distributed_parser.add_argument("--timeout-seconds", type=float, default=900)
+    distributed_parser.add_argument("--no-train", action="store_true")
+    distributed_parser.add_argument("--model-path")
+    distributed_parser.add_argument("--task-id")
+    distributed_parser.add_argument("--group-size", type=int)
     distributed_parser.set_defaults(handler=command_distributed_smoke)
     return parser
 

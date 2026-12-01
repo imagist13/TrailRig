@@ -72,6 +72,20 @@ def _safe_json(path: Path) -> Mapping[str, object]:
     return payload if isinstance(payload, dict) else {}
 
 
+def task_for_harness(task: Task) -> Task:
+    """Remove verifier-only payload before exposing a task to the harness."""
+    visible_payload = dict(task.payload)
+    verification = visible_payload.pop("verification", None)
+    del verification
+    return Task(
+        id=task.id,
+        instruction=task.instruction,
+        payload=visible_payload,
+        metadata=dict(task.metadata),
+        seed=task.seed,
+    )
+
+
 class LocalHarnessRunner:
     """Run a harness command in an isolated workspace.
 
@@ -122,9 +136,10 @@ class LocalHarnessRunner:
             stdout_path=str(stdout_path),
             stderr_path=str(stderr_path),
         )
+        harness_task = task_for_harness(task)
         task_path = workspace / "trailrig_task.json"
         task_path.write_text(
-            json.dumps(to_jsonable(task), ensure_ascii=False, indent=2) + "\n",
+            json.dumps(to_jsonable(harness_task), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
 
@@ -148,7 +163,10 @@ class LocalHarnessRunner:
                 "TRAILRIG_RUN_ID": run.id,
                 "TRAILRIG_TASK_ID": task.id,
                 "TRAILRIG_TASK_INSTRUCTION": task.instruction,
-                "TRAILRIG_TASK_JSON": json.dumps(to_jsonable(task), ensure_ascii=False),
+                "TRAILRIG_TASK_JSON": json.dumps(
+                    to_jsonable(harness_task),
+                    ensure_ascii=False,
+                ),
                 "TRAILRIG_WORKSPACE": str(workspace),
                 "TRAILRIG_RESULT_FILE": str(result_path),
                 "TRAILRIG_MODEL": self.model,

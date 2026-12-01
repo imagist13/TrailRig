@@ -104,4 +104,6 @@ v0.3 split、provenance、多步训练和容器方案见
 [docs/v0.3-experiment.md](docs/v0.3-experiment.md)。
 v0.4 控制面、双 Worker 和统一垂直切片见
 [docs/v0.4-unified-slice.md](docs/v0.4-unified-slice.md)。
+首个真实 HumanEval adapter pilot 见
+[docs/experiments/humaneval-pilot.md](docs/experiments/humaneval-pilot.md)。
 

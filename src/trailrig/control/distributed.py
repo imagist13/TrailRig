@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -42,12 +43,17 @@ def _selected_tasks(
     config: ExternalConfig,
     *,
     max_tasks: int,
+    task_id: str | None = None,
 ) -> list[Any]:
     tasks = list(JsonTaskSource.from_file(config.task_file).tasks)
     if config.task_split:
         tasks = [task for task in tasks if task.metadata.get("split") == config.task_split]
     if not tasks:
         raise ConfigurationError(f"no tasks matched split {config.task_split!r}")
+    if task_id:
+        tasks = [task for task in tasks if task.id == task_id]
+    if not tasks:
+        raise ConfigurationError(f"no tasks matched task_id {task_id!r}")
     return tasks[:max_tasks]
 
 
@@ -82,15 +88,21 @@ def run_distributed_smoke(
     max_tasks: int,
     split: str | None,
     timeout_seconds: float = 900.0,
+    train: bool = True,
+    model_path: str | None = None,
+    task_id: str | None = None,
+    group_size: int | None = None,
 ) -> dict[str, Any]:
     config = ExternalConfig.load(config_path.resolve())
     if split:
-        from dataclasses import replace
-
         config = replace(config, task_split=split)
+    if model_path:
+        config = replace(config, backend={**config.backend, "model_path": model_path})
+    if group_size is not None:
+        config = replace(config, group_size=group_size)
     if config.backend.get("kind") != "pytrio":
         raise ConfigurationError("distributed smoke requires backend.kind=pytrio")
-    tasks = _selected_tasks(config, max_tasks=max_tasks)
+    tasks = _selected_tasks(config, max_tasks=max_tasks, task_id=task_id)
     if not tasks:
         raise ConfigurationError("distributed smoke has no selected tasks")
 
@@ -148,6 +160,7 @@ def run_distributed_smoke(
                         str(worker_dir),
                         "--poll-seconds",
                         "0.2",
+                        *(("--model-path", model_path) if model_path is not None else ()),
                     ),
                     env=env,
                     stdout=log_handle,
@@ -225,7 +238,7 @@ def run_distributed_smoke(
         )
         training_result: dict[str, Any] | None = None
         checkpoint_path = None
-        if trainable.examples:
+        if train and trainable.examples:
             import pytrio
 
             service = pytrio.ServiceClient()

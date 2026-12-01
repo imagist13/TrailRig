@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,12 @@ from trailrig.contracts import Task
 from trailrig.errors import ConfigurationError
 from trailrig.external.config import ExternalConfig
 from trailrig.external.contracts import HarnessRun
-from trailrig.external.rewards import ExternalCounterReward, PiArtifactReward
+from trailrig.external.rewards import (
+    ExternalCounterReward,
+    HostHumanEvalReward,
+    HumanEvalReward,
+    PiArtifactReward,
+)
 from trailrig.external.runner import LocalHarnessRunner
 from trailrig.gateway.backends import PyTriOSamplingBackend
 from trailrig.gateway.server import ModelGateway
@@ -24,6 +30,18 @@ def _reward(config: ExternalConfig) -> Any:
         return ExternalCounterReward()
     if kind == "files":
         return PiArtifactReward()
+    if kind == "humaneval":
+        return HumanEvalReward(
+            str(
+                config.reward.get(
+                    "image",
+                    config.harness.container_image or "trailrig-pi:local",
+                )
+            ),
+            timeout_seconds=int(config.reward.get("timeout_seconds", 15)),
+        )
+    if kind == "host_humaneval":
+        return HostHumanEvalReward(timeout_seconds=int(config.reward.get("timeout_seconds", 15)))
     raise ConfigurationError(f"unsupported reward kind {kind!r}")
 
 
@@ -61,8 +79,11 @@ def run_worker(
     output_dir: Path | None = None,
     max_jobs: int | None = None,
     poll_seconds: float = 1.0,
+    model_path: str | None = None,
 ) -> None:
     config = ExternalConfig.load(config_path.resolve())
+    if model_path:
+        config = replace(config, backend={**config.backend, "model_path": model_path})
     backend = _create_backend(config)
     reward = _reward(config)
     sessions_root = (output_dir or config.output_dir) / worker_id
