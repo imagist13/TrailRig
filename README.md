@@ -2,9 +2,9 @@
 
 TrailRig 是一个面向 LLM Agent 的 **Harness-first 强化学习框架**。
 
-它不重写 Agent：外部 Harness（Pi、任意支持 OpenAI-compatible API 的 Agent）
-原样运行，TrailRig 通过本地 ModelGateway 代理并记录每一次模型调用，把真实
-token trace、工具调用和验证反馈转化为可训练的 GRPO 轨迹。
+它不重写 Agent：外部 Harness（Pi、Claude Code、Codex、任意支持标准模型协议的
+Agent）原样运行，TrailRig 通过本地 ModelGateway 代理并记录每一次模型调用，
+把真实 token trace、工具调用和验证反馈转化为可训练的 GRPO 轨迹。
 
 - 版本：`0.4.3`
 - Python：`>= 3.11`
@@ -14,7 +14,8 @@ token trace、工具调用和验证反馈转化为可训练的 GRPO 轨迹。
 
 1. 模型生成与工具执行分离：Harness 只通过 HTTP 与 Gateway 交互。
 2. 只对模型生成的 token 计算策略损失；prompt 和 tool observation 的 advantage 为 0。
-3. 外部 Harness 零改动：只要求 `OPENAI_BASE_URL` 兼容，不需要导入 TrailRig。
+3. 外部 Harness 零改动：只要求一种模型协议（OpenAI Chat Completions、
+   Anthropic Messages 或 OpenAI Responses），不需要导入 TrailRig。
 4. 基础设施失败（超时、非零退出、缺少结果文件）与模型失败严格隔离，前者不进入训练。
 5. 任务、模型、Harness、奖励和代码版本都可追踪（provenance）。
 6. 训练后端可替换：PyTRIO 是真实后端，`DryRunOptimizer` 用于离线验证批次。
@@ -24,6 +25,11 @@ token trace、工具调用和验证反馈转化为可训练的 GRPO 轨迹。
 下图是主架构（外部 Harness 路径）；本地闭环与分布式共用其中的契约和训练组件，
 只是数据来源不同。
 
+![TrailRig 架构总览：任务 → Harness → ModelGateway → 轨迹 → Reward → GRPO → LoRA](docs/assets/architecture.svg)
+
+<details>
+<summary>纯文本版架构图</summary>
+
 ```text
 tasks/*.json ──► TaskSource ──► ExternalHarnessEngine
                                      │
@@ -32,7 +38,7 @@ tasks/*.json ──► TaskSource ──► ExternalHarnessEngine
                                      │                │
                       workspace / env 白名单         │ OPENAI_BASE_URL
                                      │                ▼
-                                     │        ModelGateway（OpenAI-compatible）
+                                     │        ModelGateway（Chat / Anthropic / Responses）
                                      │          ├─ PyTriOSamplingBackend → PyTRIO
                                      │          └─ ScriptedCounterBackend（离线）
                                      │                │
@@ -46,6 +52,8 @@ tasks/*.json ──► TaskSource ──► ExternalHarnessEngine
                                      ▼
                           PyTRIOOptimizer → LoRA checkpoint
 ```
+
+</details>
 
 三种运行形态：
 
@@ -143,14 +151,22 @@ python -m trailrig replay runs/<run-id>/episodes/<episode-id>.json
 
 ### 2. 外部 Harness + Gateway
 
-这是主架构：Harness 作为独立子进程运行，只看到 OpenAI-compatible API。
+这是主架构：Harness 作为独立子进程运行，只看到标准模型协议（Chat
+Completions / Anthropic Messages / OpenAI Responses）。
 
 - 每次运行创建独立 `workspace`，任务中的隐藏字段（如 `verification`）会被移除。
 - 子进程只继承白名单环境变量，不会泄露 `PYTRIO_API_KEY`、`HF_TOKEN` 等密钥。
-- Gateway 提供 `POST /v1/chat/completions`、`GET /v1/models`、`GET /health`，
-  通过 `Authorization: Bearer` 校验，用 `X-TrailRig-Session-ID` 关联轨迹。
+- Gateway 提供三种模型协议：`POST /v1/chat/completions`、
+  `POST /v1/messages`（Anthropic，Claude Code）、`POST /v1/responses`
+  （OpenAI Responses，Codex），以及 `GET /v1/models`、`GET /health`。
+  通过 `Authorization: Bearer` 或 `x-api-key` 校验；`X-TrailRig-Session-ID`
+  关联轨迹，已经开始的 session id 也可直接作为 API Key（用于无法自定义
+  请求头的 Harness）。
+- 每个 session 同时注入 `OPENAI_*` 与 `ANTHROPIC_*` 环境变量，Harness 无需
+  额外配置即可选择任一协议。
 - 支持 `harness.container_image`，以 Docker 运行
   （`--rm --init --pids-limit 256 --memory 2g --cpus 2`，只挂载当前 workspace）。
+  协议转换细节见 [docs/protocols.md](docs/protocols.md)。
 
 奖励类型：
 
@@ -184,12 +200,18 @@ Pi 1.5.2 的接入方式见 [docs/pi.md](docs/pi.md)：每次运行生成隔离�
 `models.json`，Pi 以 headless 模式通过 Gateway 请求当前训练模型；
 Qwen 原生 `<tool_call>` 文本会被转换为 OpenAI `tool_calls` 再返回给 Pi。
 
+Claude Code 与 Codex 可以按各自原生协议接入：分别读取
+`ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY` 和 `OPENAI_BASE_URL` /
+`OPENAI_API_KEY`，由 Gateway 把 Anthropic Messages / Responses 请求统一为
+同一条训练轨迹。转换规则、SSE 事件和手动接入示例见
+[docs/protocols.md](docs/protocols.md)。
+
 接入自己的 Harness 只需要遵守最小协议（参考
 [examples/external_counter_harness.py](examples/external_counter_harness.py)）：
 
 1. 从 `TRAILRIG_TASK_INSTRUCTION` / `TRAILRIG_TASK_JSON` 读取任务；
-2. 用 `OPENAI_BASE_URL` + `OPENAI_API_KEY` 请求 `/v1/chat/completions`，
-   并在请求头带上 `X-TrailRig-Session-ID`；
+2. 用 `OPENAI_BASE_URL` + `OPENAI_API_KEY` 等 Harness 原生配置请求 Gateway
+   （三种协议任选），需要显式关联轨迹时带上 `X-TrailRig-Session-ID`；
 3. 把最终结果写入 `TRAILRIG_RESULT_FILE`，交给 Reward 校验。
 
 ### 3. 分布式 Control Plane
@@ -338,7 +360,11 @@ SwanLab 本地对比看板和 Pi 安装。示例 Harness 在 `examples/`
 - Harness 与评分器是进程隔离而非强安全沙箱；`host_humaneval` 依赖 AST 白名单、
   受限 builtin 和超时，不等同于容器。
 - Pi 目前验证 `read/write/ls`，尚未开放 shell 和代码编辑任务。
-- Gateway 仅实现 `chat/completions`；流式响应由完整生成结果模拟为 SSE。
+- Gateway 实现 `chat/completions`、Anthropic Messages 与 OpenAI Responses
+  三个前端；流式响应都由完整生成结果模拟为 SSE，不是逐 token 增量。
+- 协议转换覆盖 coding agent 常用子集：图片、reasoning 和托管工具 item
+  不会进入训练文本。转换逻辑和 SSE 事件形状有请求级测试，但真实
+  Claude Code / Codex 二进制的端到端回归尚未进入 CI。
 - 上下文重写或 prompt token 前缀不连续时，训练样本会回退为 per-model-call。
 - Control Plane 是本地单控制面 + SQLite，尚未实现跨机器队列和学习价值调度。
 - 真实训练后端目前只有 PyTRIO；TRL/Slime bridge 尚未接入。
@@ -351,6 +377,7 @@ SwanLab 本地对比看板和 Pi 安装。示例 Harness 在 `examples/`
 | [docs/v0.2-architecture.md](docs/v0.2-architecture.md) | 外部 Harness、Gateway 与失败隔离 |
 | [docs/v0.3-experiment.md](docs/v0.3-experiment.md) | split、provenance、多步训练与 checkpoint 评测 |
 | [docs/v0.4-unified-slice.md](docs/v0.4-unified-slice.md) | Control Plane、Worker、Docker 统一垂直切片 |
+| [docs/protocols.md](docs/protocols.md) | Chat / Anthropic Messages / Responses 协议转换与接入 |
 | [docs/pi.md](docs/pi.md) | Pi 1.5.2 固定版本安装与接入 |
 | [docs/pytrio.md](docs/pytrio.md) | PyTRIO 隔离安装、登录与验证标准 |
 | [docs/swanlab.md](docs/swanlab.md) | SwanLab 模式、指标与故障隔离 |

@@ -1,4 +1,4 @@
-"""OpenAI-compatible model gateway for external harnesses."""
+"""Model gateway with OpenAI, Anthropic and Responses frontends."""
 
 from trailrig.gateway.backends import (
     ChatModelBackend,

@@ -172,6 +172,11 @@ class LocalHarnessRunner:
                 "TRAILRIG_MODEL": self.model,
                 "OPENAI_BASE_URL": self.gateway.base_url,
                 "OPENAI_API_KEY": self.gateway.access_token,
+                # Anthropic clients append /v1/messages to the base URL and
+                # cannot set custom headers, so the key doubles as the session.
+                "ANTHROPIC_BASE_URL": self.gateway.root_url,
+                "ANTHROPIC_API_KEY": session_id,
+                "ANTHROPIC_MODEL": self.model,
             }
         )
         execution_command = self.spec.command
@@ -181,17 +186,16 @@ class LocalHarnessRunner:
                 workspace.chmod(0o777)
             except OSError:
                 pass
-            env["OPENAI_BASE_URL"] = self.gateway.base_url.replace(
-                "127.0.0.1",
-                "host.docker.internal",
-            )
+            for key in ("OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"):
+                env[key] = env[key].replace("127.0.0.1", "host.docker.internal")
             env["TRAILRIG_WORKSPACE"] = "/workspace"
             env["TRAILRIG_RESULT_FILE"] = f"/workspace/{self.spec.result_file}"
             env["TMPDIR"] = "/tmp"
             container_env = {
                 key: value
                 for key, value in env.items()
-                if key.startswith(("TRAILRIG_", "OPENAI_")) or key in {"LANG", "LC_ALL", "TMPDIR"}
+                if key.startswith(("TRAILRIG_", "OPENAI_", "ANTHROPIC_"))
+                or key in {"LANG", "LC_ALL", "TMPDIR"}
             }
             execution_command = build_docker_command(
                 workspace=workspace,

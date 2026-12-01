@@ -1,0 +1,279 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="876" viewBox="0 0 1240 876" role="img" aria-labelledby="diagram-title diagram-desc">
+  <title id="diagram-title">TrailRig 架构总览</title>
+  <desc id="diagram-desc">外部 Harness 通过三种模型协议接入 ModelGateway，Gateway 捕获的轨迹经奖励评分后进入 GRPO 训练，最终导出 LoRA checkpoint。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" class="bg-start"/>
+      <stop offset="1" class="bg-end"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7c3aed"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="lora" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#059669"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#d97706"/>
+    </marker>
+    <style>
+      :root {
+        --band: #ffffff; --band-border: #e5e9f1;
+        --card: #ffffff; --card-stroke: #e2e8f0;
+        --ink: #0f172a; --muted: #5a6b82; --faint: #8b98ab;
+        --arrow: #94a3b8;
+        --blue: #2563eb; --blue-soft: #eff4ff; --blue-border: #c7d7fe; --blue-ink: #1d4ed8;
+        --violet: #7c3aed; --violet-soft: #f6f2ff; --violet-border: #ddd3fb; --violet-ink: #6d28d9;
+        --emerald: #059669; --emerald-soft: #ecfdf5; --emerald-border: #b7ead6; --emerald-ink: #047857;
+        --amber: #d97706; --amber-soft: #fff8eb; --amber-border: #f3ddb2; --amber-ink: #b45309;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --band: #0f1626; --band-border: #1e2a3f;
+          --card: #121a2b; --card-stroke: #22304a;
+          --ink: #e7edf6; --muted: #9aa8bd; --faint: #6b7a90;
+          --arrow: #4a5a72;
+          --blue-soft: #12213d; --blue-border: #1f3a63; --blue-ink: #93c5fd;
+          --violet-soft: #1d1633; --violet-border: #35285c; --violet-ink: #c4b5fd;
+          --emerald-soft: #0a2019; --emerald-border: #14402f; --emerald-ink: #6ee7b7;
+          --amber-soft: #231a0c; --amber-border: #4a3313; --amber-ink: #fbbf24;
+        }
+      }
+      .bg-start { stop-color: #f7f9fc; }
+      .bg-end { stop-color: #eef2f8; }
+      @media (prefers-color-scheme: dark) {
+        .bg-start { stop-color: #0a0f1a; }
+        .bg-end { stop-color: #0d1421; }
+      }
+      text {
+        font-family: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+        fill: var(--ink);
+      }
+      .mono {
+        font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      }
+      .frame { fill: url(#bg); stroke: var(--band-border); stroke-width: 1; }
+      .band { fill: var(--band); stroke: var(--band-border); stroke-width: 1; }
+      .card { fill: var(--card); stroke: var(--card-stroke); stroke-width: 1; }
+      .title { font-size: 28px; font-weight: 700; letter-spacing: -0.3px; }
+      .subtitle { font-size: 13px; fill: var(--muted); }
+      .band-label { font-size: 13px; font-weight: 600; }
+      .band-note { font-size: 11px; fill: var(--faint); }
+      .card-title { font-size: 14px; font-weight: 600; }
+      .card-title-wide { font-size: 15px; font-weight: 600; }
+      .card-sub { font-size: 12px; fill: var(--muted); }
+      .card-sub-sm { font-size: 11px; fill: var(--muted); }
+      .edge { fill: none; stroke: var(--arrow); stroke-width: 2; stroke-linecap: round; }
+      .edge-dashed { fill: none; stroke: var(--amber); stroke-width: 1.6; stroke-dasharray: 6 5; stroke-linecap: round; }
+      .edge-label { font-size: 11px; fill: var(--faint); }
+      .panel-gateway { fill: var(--card); stroke: var(--violet-border); stroke-width: 1.5; }
+      .mini { fill: var(--band); stroke: var(--card-stroke); stroke-width: 1; }
+      .pill-chat { fill: var(--blue-soft); stroke: var(--blue-border); stroke-width: 1; }
+      .pill-anthropic { fill: var(--violet-soft); stroke: var(--violet-border); stroke-width: 1; }
+      .pill-responses { fill: var(--emerald-soft); stroke: var(--emerald-border); stroke-width: 1; }
+      .pill-text-chat { font-size: 11px; font-weight: 500; fill: var(--blue-ink); }
+      .pill-text-anthropic { font-size: 11px; font-weight: 500; fill: var(--violet-ink); }
+      .pill-text-responses { font-size: 11px; font-weight: 500; fill: var(--emerald-ink); }
+      .pill-endpoint { font-size: 10.5px; fill: var(--muted); }
+      .mini-title { font-size: 10.5px; font-weight: 600; fill: var(--ink); }
+      .mini-sub { font-size: 10px; fill: var(--muted); }
+      .accent-blue { fill: var(--blue); }
+      .accent-violet { fill: var(--violet); }
+      .accent-emerald { fill: var(--emerald); }
+      .accent-amber { fill: var(--amber); }
+      .note-card { fill: var(--amber-soft); stroke: var(--amber-border); stroke-width: 1; }
+      .note-text { font-size: 11.5px; fill: var(--amber-ink); }
+      .note-dash { fill: var(--card); stroke: var(--card-stroke); stroke-width: 1; stroke-dasharray: 5 4; }
+    </style>
+  </defs>
+
+  <rect class="frame" x="0.5" y="0.5" width="1239" height="875" rx="26"/>
+
+  <!-- Header -->
+  <g transform="translate(48,34)">
+    <rect width="46" height="46" rx="13" fill="url(#brand)"/>
+    <path d="M12 32 C18 22, 23 28, 28 19" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="12" cy="32" r="3" fill="#ffffff"/>
+    <circle cx="28" cy="19" r="3" fill="#ffffff"/>
+  </g>
+  <text x="110" y="58" class="title">TrailRig（轨迹台）</text>
+  <text x="110" y="82" class="subtitle">Harness-first RL for LLM Agents · 外部 Agent 零改动，模型调用即训练轨迹</text>
+
+  <g>
+    <rect x="768" y="42" width="160" height="30" rx="15" class="pill-chat"/>
+    <text x="848" y="61" text-anchor="middle" class="pill-text-chat">Chat Completions</text>
+    <rect x="936" y="42" width="172" height="30" rx="15" class="pill-anthropic"/>
+    <text x="1022" y="61" text-anchor="middle" class="pill-text-anthropic">Anthropic Messages</text>
+    <rect x="1116" y="42" width="96" height="30" rx="15" class="pill-responses"/>
+    <text x="1164" y="61" text-anchor="middle" class="pill-text-responses">Responses</text>
+  </g>
+
+  <!-- Band 1: tasks and harness execution -->
+  <rect x="28" y="116" width="1144" height="158" rx="20" class="band"/>
+  <circle cx="44" cy="138" r="4" class="accent-blue"/>
+  <text x="56" y="142" class="band-label">任务与 Harness 执行</text>
+  <text x="1148" y="142" text-anchor="end" class="band-note">外部进程 · workspace 隔离</text>
+
+  <g transform="translate(48,164)" filter="url(#shadow)">
+    <rect width="146" height="86" rx="14" class="card"/>
+    <rect x="0" y="14" width="4" height="58" rx="2" class="accent-blue"/>
+    <text x="18" y="35" class="card-title mono">tasks/*.json</text>
+    <text x="18" y="58" class="card-sub">任务定义 · split</text>
+  </g>
+
+  <g transform="translate(220,164)" filter="url(#shadow)">
+    <rect width="146" height="86" rx="14" class="card"/>
+    <rect x="0" y="14" width="4" height="58" rx="2" class="accent-blue"/>
+    <text x="18" y="35" class="card-title">TaskSource</text>
+    <text x="18" y="58" class="card-sub">JSON 任务加载</text>
+  </g>
+
+  <g transform="translate(392,164)" filter="url(#shadow)">
+    <rect width="196" height="86" rx="14" class="card"/>
+    <rect x="0" y="14" width="4" height="58" rx="2" class="accent-blue"/>
+    <text x="18" y="35" class="card-title" style="font-size:13.5px">ExternalHarnessEngine</text>
+    <text x="18" y="58" class="card-sub">任务 × group_size</text>
+  </g>
+
+  <g transform="translate(614,164)" filter="url(#shadow)">
+    <rect width="186" height="86" rx="14" class="card"/>
+    <rect x="0" y="14" width="4" height="58" rx="2" class="accent-blue"/>
+    <text x="18" y="35" class="card-title">LocalHarnessRunner</text>
+    <text x="18" y="58" class="card-sub">workspace · 环境白名单</text>
+  </g>
+
+  <g transform="translate(826,164)" filter="url(#shadow)">
+    <rect width="320" height="86" rx="14" class="card"/>
+    <rect x="0" y="14" width="4" height="58" rx="2" class="accent-blue"/>
+    <text x="18" y="32" class="card-title-wide">Harness 子进程</text>
+    <text x="18" y="54" class="card-sub">Pi · Claude Code · Codex</text>
+    <text x="18" y="72" class="card-sub-sm">结果文件 <tspan class="mono">TRAILRIG_RESULT_FILE</tspan></text>
+  </g>
+
+  <path d="M196 207 H218" class="edge" marker-end="url(#arrow)"/>
+  <path d="M368 207 H390" class="edge" marker-end="url(#arrow)"/>
+  <path d="M590 207 H612" class="edge" marker-end="url(#arrow)"/>
+  <path d="M802 207 H824" class="edge" marker-end="url(#arrow)"/>
+
+  <!-- Band 2: protocols and model call -->
+  <rect x="28" y="300" width="1144" height="212" rx="20" class="band"/>
+  <circle cx="44" cy="322" r="4" class="accent-violet"/>
+  <text x="56" y="326" class="band-label">协议与模型调用</text>
+
+  <g transform="translate(48,340)">
+    <rect width="284" height="140" rx="16" class="note-dash"/>
+    <text x="20" y="31" class="card-title">零改动接入</text>
+    <circle cx="22" cy="53" r="2.5" class="accent-blue"/>
+    <text x="34" y="57" class="card-sub-sm">只改 base URL 与 API Key</text>
+    <circle cx="22" cy="77" r="2.5" class="accent-blue"/>
+    <text x="34" y="81" class="card-sub-sm">真实密钥不进入子进程</text>
+    <circle cx="22" cy="101" r="2.5" class="accent-blue"/>
+    <text x="34" y="105" class="card-sub-sm">三种协议统一为同一轨迹</text>
+    <circle cx="22" cy="125" r="2.5" class="accent-blue"/>
+    <text x="34" y="129" class="card-sub-sm">Claude Code / Codex 原生可用</text>
+  </g>
+
+  <g transform="translate(360,340)" filter="url(#shadow)">
+    <rect width="796" height="140" rx="18" class="panel-gateway"/>
+    <rect x="0" y="16" width="4" height="108" rx="2" class="accent-violet"/>
+    <text x="24" y="32" class="card-title-wide">ModelGateway</text>
+    <text x="24" y="54" class="card-sub-sm">本机 HTTP 代理 · 请求归一化 · 会话认证 · SSE 回放</text>
+
+    <rect x="24" y="74" width="140" height="32" rx="10" class="pill-chat"/>
+    <text x="94" y="95" text-anchor="middle" class="pill-endpoint mono">chat/completions</text>
+    <rect x="174" y="74" width="152" height="32" rx="10" class="pill-anthropic"/>
+    <text x="250" y="95" text-anchor="middle" class="pill-endpoint mono">anthropic/messages</text>
+    <rect x="336" y="74" width="100" height="32" rx="10" class="pill-responses"/>
+    <text x="386" y="95" text-anchor="middle" class="pill-endpoint mono">responses</text>
+
+    <path d="M456 90 H536" class="edge" stroke-width="1.6" marker-end="url(#arrow)"/>
+    <line x1="548" y1="18" x2="548" y2="122" stroke="var(--card-stroke)" stroke-width="1"/>
+
+    <g transform="translate(568,20)">
+      <rect width="212" height="44" rx="10" class="mini"/>
+      <text x="12" y="18" class="mini-title mono">PyTriOSamplingBackend</text>
+      <text x="12" y="34" class="mini-sub">→ PyTRIO 采样服务</text>
+    </g>
+    <g transform="translate(568,76)">
+      <rect width="212" height="44" rx="10" class="mini"/>
+      <text x="12" y="18" class="mini-title mono">ScriptedCounterBackend</text>
+      <text x="12" y="34" class="mini-sub">离线 · 无模型依赖</text>
+    </g>
+  </g>
+
+  <path d="M986 252 V336" class="edge" marker-end="url(#arrow)"/>
+  <text x="1000" y="292" class="edge-label">模型请求</text>
+
+  <!-- Band 3: trajectory, reward, training -->
+  <rect x="28" y="538" width="1144" height="302" rx="20" class="band"/>
+  <circle cx="44" cy="560" r="4" class="accent-emerald"/>
+  <text x="56" y="564" class="band-label">轨迹、奖励与 GRPO 训练</text>
+
+  <g transform="translate(956,596)" filter="url(#shadow)">
+    <rect width="200" height="96" rx="14" class="card"/>
+    <rect x="0" y="16" width="4" height="64" rx="2" class="accent-violet"/>
+    <text x="18" y="34" class="card-title mono">GatewayExchange[]</text>
+    <text x="18" y="56" class="card-sub-sm">真实 tokens · logprobs</text>
+    <text x="18" y="74" class="card-sub-sm">tool calls · latency</text>
+  </g>
+
+  <g transform="translate(764,596)" filter="url(#shadow)">
+    <rect width="166" height="96" rx="14" class="card"/>
+    <rect x="0" y="16" width="4" height="64" rx="2" class="accent-amber"/>
+    <text x="18" y="34" class="card-title">Reward 评分</text>
+    <text x="18" y="56" class="card-sub-sm">counter · files</text>
+    <text x="18" y="74" class="card-sub-sm">humaneval</text>
+  </g>
+
+  <g transform="translate(468,596)" filter="url(#shadow)">
+    <rect width="270" height="96" rx="14" class="card"/>
+    <rect x="0" y="16" width="4" height="64" rx="2" class="accent-emerald"/>
+    <text x="18" y="34" class="card-title">HarnessGRPOTrainer</text>
+    <text x="18" y="56" class="card-sub-sm">过滤不可训练 run · 组内优势</text>
+    <text x="18" y="74" class="card-sub-sm">loss mask · 连续轨迹拼接</text>
+  </g>
+
+  <g transform="translate(242,596)" filter="url(#shadow)">
+    <rect width="200" height="96" rx="14" class="card"/>
+    <rect x="0" y="16" width="4" height="64" rx="2" class="accent-emerald"/>
+    <text x="18" y="34" class="card-title">PyTRIOOptimizer</text>
+    <text x="18" y="56" class="card-sub-sm">importance sampling</text>
+    <text x="18" y="74" class="card-sub-sm">右移 Datum · optim_step</text>
+  </g>
+
+  <g transform="translate(48,596)" filter="url(#shadow)">
+    <rect width="168" height="96" rx="14" fill="url(#lora)"/>
+    <text x="18" y="38" font-size="17" font-weight="700" fill="#ffffff">LoRA</text>
+    <text x="18" y="58" font-size="11.5" fill="#ffffff" opacity="0.85">checkpoint</text>
+    <text x="18" y="76" font-size="10" fill="#ffffff" opacity="0.7">GRPO 输出</text>
+  </g>
+
+  <path d="M954 644 H932" class="edge" marker-end="url(#arrow)"/>
+  <path d="M762 644 H740" class="edge" marker-end="url(#arrow)"/>
+  <path d="M466 644 H444" class="edge" marker-end="url(#arrow)"/>
+  <path d="M240 644 H218" class="edge" marker-end="url(#arrow)"/>
+
+  <path d="M1056 482 V592" class="edge" marker-end="url(#arrow)"/>
+  <text x="1068" y="530" class="edge-label">每次调用都记录</text>
+
+  <!-- Harness result file feeds the reward -->
+  <path d="M1146 207 H1206 V744 H847 V694" class="edge-dashed" marker-end="url(#arrow-amber)"/>
+  <text x="1026" y="764" text-anchor="middle" font-size="11" fill="var(--amber)">harness 结果文件 → Reward</text>
+
+  <g transform="translate(48,776)">
+    <rect width="760" height="42" rx="12" class="note-card"/>
+    <circle cx="22" cy="21" r="9" fill="none" stroke="var(--amber)" stroke-width="1.4"/>
+    <text x="22" y="25" text-anchor="middle" font-size="12" font-weight="700" fill="var(--amber-ink)">!</text>
+    <text x="40" y="26" class="note-text">基础设施失败 → infrastructure = -1.0：保留诊断，在 GRPO 前过滤，不进入训练</text>
+  </g>
+
+  <text x="48" y="860" class="band-note">TrailRig（轨迹台） · Harness-first RL for LLM Agents</text>
+  <text x="1172" y="860" text-anchor="end" class="band-note">MIT · Python ≥ 3.11</text>
+</svg>
