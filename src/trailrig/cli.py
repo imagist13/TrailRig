@@ -22,18 +22,12 @@ from trailrig.external.contracts import (
     ExternalHarnessEngine,
     ExternalRolloutBatch,
 )
-from trailrig.external.rewards import (
-    ExternalCounterReward,
-    HostHumanEvalReward,
-    HumanEvalReward,
-    PiArtifactReward,
-)
+from trailrig.external.factories import create_backend, create_reward
 from trailrig.external.runner import LocalHarnessRunner
 from trailrig.external.trainer import HarnessGRPOTrainer
 from trailrig.gateway.backends import (
     ChatModelBackend,
     PyTriOSamplingBackend,
-    ScriptedCounterBackend,
 )
 from trailrig.gateway.server import ModelGateway
 from trailrig.harness.counter import CounterHarness
@@ -323,74 +317,6 @@ def command_pytrio_counter_rl(args: argparse.Namespace) -> int:
     return 0
 
 
-def _external_backend(config: ExternalConfig, *, training: bool) -> tuple[ChatModelBackend, Any]:
-    kind = config.backend.get("kind")
-    if kind == "scripted_counter":
-        if training:
-            raise ConfigurationError(
-                "scripted_counter supports external-eval only; use a PyTRIO backend for training"
-            )
-        return ScriptedCounterBackend(), None
-    if kind != "pytrio":
-        raise ConfigurationError(
-            f"unsupported external backend {kind!r}; available: scripted_counter, pytrio"
-        )
-    try:
-        import pytrio
-
-        service = pytrio.ServiceClient()
-        model_path = config.backend.get("model_path")
-        if training:
-            training_client = service.create_lora_training_client(
-                base_model=config.model,
-                rank=int(config.training.get("rank", 16)),
-                seed=config.training.get("seed"),
-            )
-            sampling_client = training_client.save_weights_and_get_sampling_client()
-        else:
-            training_client = None
-            sampling_client = service.create_sampling_client(
-                base_model=config.model,
-                model_path=str(model_path) if model_path else None,
-            )
-        backend = PyTriOSamplingBackend(
-            sampling_client,
-            sampling_client.get_tokenizer(),
-            str(model_path or config.model),
-            enable_thinking=bool(config.backend.get("enable_thinking", False)),
-            sdk=pytrio,
-        )
-        return backend, training_client
-    except Exception as exc:
-        raise ConfigurationError(
-            f"cannot initialise external backend: {type(exc).__name__}: {exc}"
-        ) from exc
-
-
-def _external_reward(config: ExternalConfig) -> Any:
-    reward_kind = config.reward.get("kind")
-    if reward_kind == "counter":
-        return ExternalCounterReward()
-    elif reward_kind == "files":
-        return PiArtifactReward()
-    elif reward_kind == "humaneval":
-        return HumanEvalReward(
-            str(
-                config.reward.get(
-                    "image",
-                    config.harness.container_image or "trailrig-pi:local",
-                )
-            ),
-            timeout_seconds=int(config.reward.get("timeout_seconds", 15)),
-        )
-    elif reward_kind == "host_humaneval":
-        return HostHumanEvalReward(timeout_seconds=int(config.reward.get("timeout_seconds", 15)))
-    raise ConfigurationError(
-        f"unsupported external reward {reward_kind!r}; "
-        "available: counter, files, humaneval, host_humaneval"
-    )
-
-
 def _external_tasks(config: ExternalConfig) -> Sequence:
     tasks = JsonTaskSource.from_file(config.task_file).tasks
     if config.task_split:
@@ -454,7 +380,7 @@ def _run_external_rollout(
             output_dir=store.run_dir / (prefix or "harness_sessions"),
             model=config.model,
         )
-        engine = ExternalHarnessEngine(runner, _external_reward(config))
+        engine = ExternalHarnessEngine(runner, create_reward(config))
         rollout = engine.collect(tasks, group_size=config.group_size)
     store.write_external_rollout(rollout, prefix=prefix)
     return rollout
@@ -465,7 +391,7 @@ def _collect_external(
     *,
     training: bool,
 ) -> tuple[ExternalRolloutBatch, RunStore, Any]:
-    backend, training_client = _external_backend(config, training=training)
+    backend, training_client = create_backend(config, training=training)
     tasks = _external_tasks(config)
     store = RunStore.create(config.output_dir, config.run_name)
     store.write_config(config.to_dict())
@@ -737,60 +663,6 @@ def command_distributed_smoke(args: argparse.Namespace) -> int:
     return 0
 
 
-def command_toolrl_prepare(args: argparse.Namespace) -> int:
-    from trailrig.toolrl.data import prepare_toolrl_data
-
-    payload = prepare_toolrl_data(Path(args.output_dir).resolve())
-    print(json.dumps(payload, indent=2))
-    return 0
-
-
-def command_toolrl_train(args: argparse.Namespace) -> int:
-    from trailrig.toolrl.run import train_toolrl
-
-    try:
-        payload = train_toolrl(
-            data_path=Path(args.data).resolve(),
-            output_dir=Path(args.output_dir).resolve(),
-            base_model=args.model,
-            max_steps=args.max_steps,
-            questions_per_batch=args.questions_per_batch,
-            group_size=args.group_size,
-            max_prompt_tokens=args.max_prompt_tokens,
-            max_tokens=args.max_tokens,
-            learning_rate=args.learning_rate,
-            rank=args.rank,
-            seed=args.seed,
-            run_name=args.run_name,
-            tracking_mode=args.swanlab_mode,
-        )
-    except Exception as exc:
-        raise ConfigurationError(f"ToolRL training failed: {type(exc).__name__}: {exc}") from exc
-    print(json.dumps(to_jsonable(payload), ensure_ascii=False, indent=2))
-    return 0
-
-
-def command_toolrl_eval(args: argparse.Namespace) -> int:
-    from trailrig.toolrl.run import evaluate_toolrl
-
-    try:
-        payload = evaluate_toolrl(
-            data_path=Path(args.data).resolve(),
-            output_dir=Path(args.output_dir).resolve(),
-            base_model=args.model,
-            model_path=args.model_path,
-            limit=args.limit,
-            samples_per_example=args.n,
-            temperature=args.temperature,
-            max_tokens=args.max_tokens,
-            seed=args.seed,
-        )
-    except Exception as exc:
-        raise ConfigurationError(f"ToolRL evaluation failed: {type(exc).__name__}: {exc}") from exc
-    print(json.dumps(to_jsonable(payload), ensure_ascii=False, indent=2))
-    return 0
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="trailrig",
@@ -921,50 +793,6 @@ def build_parser() -> argparse.ArgumentParser:
     distributed_parser.add_argument("--group-size", type=int)
     distributed_parser.set_defaults(handler=command_distributed_smoke)
 
-    toolrl_prepare = subparsers.add_parser(
-        "toolrl-prepare",
-        help="download and split the official ToolRL rlla_4k dataset",
-    )
-    toolrl_prepare.add_argument("--output-dir", default="data/toolrl")
-    toolrl_prepare.set_defaults(handler=command_toolrl_prepare)
-
-    toolrl_train = subparsers.add_parser(
-        "toolrl-train",
-        help="train a ToolRL-compatible single-step adapter with PyTRIO",
-    )
-    toolrl_train.add_argument("--data", default="data/toolrl/train.jsonl")
-    toolrl_train.add_argument("--output-dir", default="runs")
-    toolrl_train.add_argument("--model", default="Qwen/Qwen3.5-4B")
-    toolrl_train.add_argument("--max-steps", type=int, default=2)
-    toolrl_train.add_argument("--questions-per-batch", type=int, default=4)
-    toolrl_train.add_argument("--group-size", type=int, default=4)
-    toolrl_train.add_argument("--max-prompt-tokens", type=int, default=2048)
-    toolrl_train.add_argument("--max-tokens", type=int, default=1024)
-    toolrl_train.add_argument("--learning-rate", type=float, default=4e-5)
-    toolrl_train.add_argument("--rank", type=int, default=32)
-    toolrl_train.add_argument("--seed", type=int, default=42)
-    toolrl_train.add_argument("--run-name")
-    toolrl_train.add_argument(
-        "--swanlab-mode",
-        choices=("online", "offline", "local", "disabled"),
-        default="local",
-    )
-    toolrl_train.set_defaults(handler=command_toolrl_train)
-
-    toolrl_eval = subparsers.add_parser(
-        "toolrl-eval",
-        help="evaluate a base model or adapter on the ToolRL test split",
-    )
-    toolrl_eval.add_argument("--data", default="data/toolrl/test.jsonl")
-    toolrl_eval.add_argument("--output-dir", default="runs")
-    toolrl_eval.add_argument("--model", default="Qwen/Qwen3.5-4B")
-    toolrl_eval.add_argument("--model-path")
-    toolrl_eval.add_argument("--limit", type=int, default=0)
-    toolrl_eval.add_argument("--n", type=int, default=1)
-    toolrl_eval.add_argument("--temperature", type=float, default=0.0)
-    toolrl_eval.add_argument("--max-tokens", type=int, default=1024)
-    toolrl_eval.add_argument("--seed", type=int, default=42)
-    toolrl_eval.set_defaults(handler=command_toolrl_eval)
     return parser
 
 

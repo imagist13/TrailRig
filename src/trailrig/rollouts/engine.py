@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -226,8 +225,3 @@ class RolloutEngine:
             )
         episode.record_reward(reward)
         return episode
-
-
-def episode_json(episode: Episode) -> str:
-    """Serialize an episode as a compact JSON line."""
-    return json.dumps(episode.to_dict(), ensure_ascii=False, separators=(",", ":"))

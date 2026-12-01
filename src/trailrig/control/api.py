@@ -21,7 +21,7 @@ from trailrig.control.store import EpisodeStore
 def create_app(store_path: str | Path | None = None) -> FastAPI:
     path = Path(store_path or os.getenv("TRAILRIG_STORE", "runs/control.sqlite3")).resolve()
     store = EpisodeStore(path)
-    app = FastAPI(title="TrailRig Control Plane", version="0.4.0")
+    app = FastAPI(title="TrailRig Control Plane", version="0.4.3")
     app.state.store = store
 
     @app.get("/health")

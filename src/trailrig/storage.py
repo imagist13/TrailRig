@@ -65,9 +65,6 @@ class RunStore:
     def write_config(self, config: Mapping[str, Any]) -> Path:
         return self.write_json("config.json", config)
 
-    def episode_paths(self) -> tuple[Path, ...]:
-        return tuple((self.run_dir / "episodes").glob("*.json"))
-
     def write_episode(self, episode: Episode) -> Path:
         path = self.run_dir / "episodes" / f"{episode.id}.json"
         path.parent.mkdir(parents=True, exist_ok=True)

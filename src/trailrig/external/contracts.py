@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from trailrig.contracts import RewardResult, Task, to_jsonable, utc_now
+from trailrig.contracts import RewardRecording, Task, to_jsonable, utc_now
 from trailrig.gateway.contracts import GatewayExchange
 
 
@@ -23,7 +23,7 @@ class HarnessSpec:
 
 
 @dataclass(slots=True)
-class HarnessRun:
+class HarnessRun(RewardRecording):
     """One external-harness execution and all model calls it made."""
 
     id: str
@@ -103,12 +103,6 @@ class HarnessRun:
         self.error = error
         self.result = dict(result or {})
         self.finished_at = utc_now()
-
-    def record_reward(self, reward: RewardResult) -> None:
-        self.total_reward = reward.total
-        self.reward_components = dict(reward.components)
-        self.success = reward.success
-        self.metadata = {**self.metadata, "reward": dict(reward.metadata)}
 
     def to_dict(self) -> dict[str, object]:
         return dict(to_jsonable(self))

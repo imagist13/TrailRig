@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from trailrig.contracts import to_jsonable
+from trailrig.contracts import Episode, to_jsonable
 from trailrig.rollouts.engine import RolloutBatch
 
 
@@ -59,6 +59,27 @@ class PolicyOptimizer(Protocol):
     def update(self, batch: TrainingBatch) -> UpdateStats: ...
 
 
+def group_advantages(
+    rewards: Sequence[float],
+    *,
+    normalize_std: bool = True,
+    epsilon: float = 1e-6,
+) -> list[float]:
+    """Compute GRPO advantages for the rewards of one rollout group.
+
+    Degenerate groups (standard deviation at or below ``epsilon``) carry no
+    learning signal and yield all-zero advantages.
+    """
+    mean = sum(rewards) / len(rewards)
+    variance = sum((reward - mean) ** 2 for reward in rewards) / len(rewards)
+    std = math.sqrt(variance)
+    if std <= epsilon:
+        return [0.0] * len(rewards)
+    if not normalize_std:
+        return list(rewards)
+    return [(reward - mean) / (std + epsilon) for reward in rewards]
+
+
 class GRPOTrainer:
     """Normalize rewards per group and prepare token-level policy updates."""
 
@@ -73,28 +94,26 @@ class GRPOTrainer:
         self.advantage_epsilon = advantage_epsilon
 
     def prepare(self, rollout: RolloutBatch) -> TrainingBatch:
-        grouped_rewards: dict[str, list[float]] = defaultdict(list)
+        grouped: dict[str, list[Episode]] = defaultdict(list)
         for episode in rollout.episodes:
-            grouped_rewards[episode.group_id].append(episode.total_reward)
+            grouped[episode.group_id].append(episode)
 
         group_reward_means: dict[str, float] = {}
-        for group_id, rewards in grouped_rewards.items():
-            mean = sum(rewards) / len(rewards)
-            group_reward_means[group_id] = mean
+        advantages_by_episode: dict[str, float] = {}
+        for group_id, episodes in grouped.items():
+            rewards = [episode.total_reward for episode in episodes]
+            group_reward_means[group_id] = sum(rewards) / len(rewards)
+            advantages = group_advantages(
+                rewards,
+                normalize_std=self.normalize_std,
+                epsilon=self.advantage_epsilon,
+            )
+            for episode, advantage in zip(episodes, advantages, strict=True):
+                advantages_by_episode[episode.id] = advantage
 
         examples: list[TokenTrainingExample] = []
         for episode in rollout.episodes:
-            rewards = grouped_rewards[episode.group_id]
-            mean = sum(rewards) / len(rewards)
-            variance = sum((reward - mean) ** 2 for reward in rewards) / len(rewards)
-            std = math.sqrt(variance)
-            advantage = (
-                (episode.total_reward - mean) / (std + self.advantage_epsilon)
-                if self.normalize_std
-                else episode.total_reward
-            )
-            if std <= self.advantage_epsilon:
-                advantage = 0.0
+            advantage = advantages_by_episode[episode.id]
             for turn in episode.turns:
                 response_ids = turn.completion.response_token_ids
                 if not response_ids:
@@ -125,7 +144,7 @@ class GRPOTrainer:
         return TrainingBatch(
             examples=tuple(examples),
             group_reward_means=group_reward_means,
-            metadata={"algorithm": "grpo", "groups": len(grouped_rewards)},
+            metadata={"algorithm": "grpo", "groups": len(grouped)},
         )
 
     def update(self, rollout: RolloutBatch) -> UpdateStats:

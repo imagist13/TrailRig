@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-import math
 from collections import defaultdict
 
-from trailrig.external.contracts import ExternalRolloutBatch
-from trailrig.trainers.grpo import TokenTrainingExample, TrainingBatch
+from trailrig.external.contracts import ExternalRolloutBatch, HarnessRun
+from trailrig.trainers.grpo import (
+    TokenTrainingExample,
+    TrainingBatch,
+    group_advantages,
+)
 
 
 class HarnessGRPOTrainer:
@@ -23,27 +26,27 @@ class HarnessGRPOTrainer:
 
     def prepare(self, rollout: ExternalRolloutBatch) -> TrainingBatch:
         eligible = [run for run in rollout.runs if run.eligible_for_training]
-        grouped: dict[str, list[float]] = defaultdict(list)
+        grouped: dict[str, list[HarnessRun]] = defaultdict(list)
         for run in eligible:
-            grouped[run.group_id].append(run.total_reward)
+            grouped[run.group_id].append(run)
 
-        group_means = {
-            group_id: sum(rewards) / len(rewards) for group_id, rewards in grouped.items()
-        }
+        group_means: dict[str, float] = {}
+        advantages_by_run: dict[str, float] = {}
+        for group_id, runs in grouped.items():
+            rewards = [run.total_reward for run in runs]
+            group_means[group_id] = sum(rewards) / len(rewards)
+            advantages = group_advantages(
+                rewards,
+                normalize_std=self.normalize_std,
+                epsilon=self.advantage_epsilon,
+            )
+            for run, advantage in zip(runs, advantages, strict=True):
+                advantages_by_run[run.id] = advantage
+
         examples: list[TokenTrainingExample] = []
         sequence_modes: dict[str, int] = defaultdict(int)
         for run in eligible:
-            rewards = grouped[run.group_id]
-            mean = group_means[run.group_id]
-            variance = sum((reward - mean) ** 2 for reward in rewards) / len(rewards)
-            std = math.sqrt(variance)
-            advantage = (
-                (run.total_reward - mean) / (std + self.advantage_epsilon)
-                if self.normalize_std
-                else run.total_reward
-            )
-            if std <= self.advantage_epsilon:
-                advantage = 0.0
+            advantage = advantages_by_run[run.id]
             continuous = self._continuous_example(run, advantage)
             if continuous is not None:
                 examples.append(continuous)

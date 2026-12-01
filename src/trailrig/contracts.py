@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, is_dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -162,8 +162,25 @@ class RewardResult:
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
 
+class RewardRecording:
+    """Mixin for records that track a scored ``RewardResult``."""
+
+    __slots__ = ()
+
+    total_reward: float
+    reward_components: Mapping[str, float]
+    success: bool
+    metadata: Mapping[str, Any]
+
+    def record_reward(self, reward: RewardResult) -> None:
+        self.total_reward = reward.total
+        self.reward_components = dict(reward.components)
+        self.success = reward.success
+        self.metadata = {**self.metadata, "reward": dict(reward.metadata)}
+
+
 @dataclass(slots=True)
-class Episode:
+class Episode(RewardRecording):
     """A complete Agent trajectory for one task."""
 
     id: str
@@ -182,12 +199,6 @@ class Episode:
     metadata: Mapping[str, Any] = field(default_factory=dict)
     finished_at: str | None = None
 
-    def record_reward(self, reward: RewardResult) -> None:
-        self.total_reward = reward.total
-        self.reward_components = dict(reward.components)
-        self.success = reward.success
-        self.metadata = {**self.metadata, "reward": dict(reward.metadata)}
-
     def finish(self, reason: str) -> None:
         self.exit_reason = reason
         self.terminal = True
@@ -200,8 +211,3 @@ class Episode:
 def stable_text_tokens(text: str) -> tuple[int, ...]:
     """Create deterministic pseudo-token IDs for dependency-free demos and tests."""
     return tuple(text.encode("utf-8"))
-
-
-def messages_to_text(messages: Sequence[Message]) -> str:
-    """Render chat messages into a stable plain-text representation."""
-    return "\n".join(f"<{message.role}>{message.content}</{message.role}>" for message in messages)
