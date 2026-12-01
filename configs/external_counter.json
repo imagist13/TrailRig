@@ -22,7 +22,7 @@
   "tracking": {
     "kind": "swanlab",
     "project": "TrailRig",
-    "mode": "offline",
+    "mode": "local",
     "tags": [
       "gateway",
       "counter"

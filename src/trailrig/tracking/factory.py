@@ -26,7 +26,7 @@ def build_metrics_sink(
             SwanLabMetricsSink(
                 project=str(tracking.get("project", "TrailRig")),
                 name=str(tracking.get("name", store.run_dir.name)),
-                mode=str(tracking.get("mode", "offline")),
+                mode=str(tracking.get("mode", "local")),
                 log_dir=tracking.get("log_dir", store.run_dir / "swanlog"),
                 group=(str(tracking["group"]) if tracking.get("group") is not None else None),
                 tags=[str(tag) for tag in tracking.get("tags", [])],

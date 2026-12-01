@@ -8,6 +8,7 @@ dist/
 build/
 runs/
 experiments/
+data/
 .tools/
 /.pi/
 /docker/vendor/

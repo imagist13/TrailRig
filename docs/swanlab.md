@@ -26,7 +26,7 @@ swanlab==0.10.6
   "tracking": {
     "kind": "swanlab",
     "project": "TrailRig",
-    "mode": "offline",
+    "mode": "local",
     "tags": ["pi", "humaneval"]
   }
 }
@@ -39,7 +39,8 @@ swanlab==0.10.6
 - `online`：同步云端；需要 `swanlab login` 或环境凭据。
 - `disabled`：完全关闭。
 
-默认使用 `offline`，因此自动化实验不依赖网络。
+默认使用 `local`，因此自动化实验不依赖网络，并且可以被 `swanlab watch`
+直接读取。`offline` 用于稍后执行 `swanlab sync`；它不会出现在本地离线看板中。
 
 ## 指标
 

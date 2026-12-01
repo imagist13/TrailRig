@@ -215,6 +215,7 @@ class HostHumanEvalReward:
         "heapq",
         "itertools",
         "math",
+        "numpy",
         "operator",
         "re",
         "statistics",
@@ -323,7 +324,7 @@ class HostHumanEvalReward:
         }
         try:
             process = subprocess.run(
-                (sys.executable, "-I", "-S", str(grader_path)),
+                (sys.executable, "-I", str(grader_path)),
                 cwd=workspace,
                 env=env,
                 capture_output=True,

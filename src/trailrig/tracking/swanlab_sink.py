@@ -23,7 +23,7 @@ class SwanLabMetricsSink:
         project: str,
         name: str,
         config: Mapping[str, Any],
-        mode: str = "offline",
+        mode: str = "local",
         log_dir: str | Path = "swanlog",
         group: str | None = None,
         tags: list[str] | None = None,

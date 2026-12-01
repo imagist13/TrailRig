@@ -737,6 +737,60 @@ def command_distributed_smoke(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_toolrl_prepare(args: argparse.Namespace) -> int:
+    from trailrig.toolrl.data import prepare_toolrl_data
+
+    payload = prepare_toolrl_data(Path(args.output_dir).resolve())
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
+def command_toolrl_train(args: argparse.Namespace) -> int:
+    from trailrig.toolrl.run import train_toolrl
+
+    try:
+        payload = train_toolrl(
+            data_path=Path(args.data).resolve(),
+            output_dir=Path(args.output_dir).resolve(),
+            base_model=args.model,
+            max_steps=args.max_steps,
+            questions_per_batch=args.questions_per_batch,
+            group_size=args.group_size,
+            max_prompt_tokens=args.max_prompt_tokens,
+            max_tokens=args.max_tokens,
+            learning_rate=args.learning_rate,
+            rank=args.rank,
+            seed=args.seed,
+            run_name=args.run_name,
+            tracking_mode=args.swanlab_mode,
+        )
+    except Exception as exc:
+        raise ConfigurationError(f"ToolRL training failed: {type(exc).__name__}: {exc}") from exc
+    print(json.dumps(to_jsonable(payload), ensure_ascii=False, indent=2))
+    return 0
+
+
+def command_toolrl_eval(args: argparse.Namespace) -> int:
+    from trailrig.toolrl.run import evaluate_toolrl
+
+    try:
+        payload = evaluate_toolrl(
+            data_path=Path(args.data).resolve(),
+            output_dir=Path(args.output_dir).resolve(),
+            base_model=args.model,
+            model_path=args.model_path,
+            limit=args.limit,
+            samples_per_example=args.n,
+            temperature=args.temperature,
+            max_tokens=args.max_tokens,
+            seed=args.seed,
+        )
+    except Exception as exc:
+        raise ConfigurationError(f"ToolRL evaluation failed: {type(exc).__name__}: {exc}") from exc
+    print(json.dumps(to_jsonable(payload), ensure_ascii=False, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="trailrig",
@@ -866,6 +920,51 @@ def build_parser() -> argparse.ArgumentParser:
     distributed_parser.add_argument("--task-id")
     distributed_parser.add_argument("--group-size", type=int)
     distributed_parser.set_defaults(handler=command_distributed_smoke)
+
+    toolrl_prepare = subparsers.add_parser(
+        "toolrl-prepare",
+        help="download and split the official ToolRL rlla_4k dataset",
+    )
+    toolrl_prepare.add_argument("--output-dir", default="data/toolrl")
+    toolrl_prepare.set_defaults(handler=command_toolrl_prepare)
+
+    toolrl_train = subparsers.add_parser(
+        "toolrl-train",
+        help="train a ToolRL-compatible single-step adapter with PyTRIO",
+    )
+    toolrl_train.add_argument("--data", default="data/toolrl/train.jsonl")
+    toolrl_train.add_argument("--output-dir", default="runs")
+    toolrl_train.add_argument("--model", default="Qwen/Qwen3.5-4B")
+    toolrl_train.add_argument("--max-steps", type=int, default=2)
+    toolrl_train.add_argument("--questions-per-batch", type=int, default=4)
+    toolrl_train.add_argument("--group-size", type=int, default=4)
+    toolrl_train.add_argument("--max-prompt-tokens", type=int, default=2048)
+    toolrl_train.add_argument("--max-tokens", type=int, default=1024)
+    toolrl_train.add_argument("--learning-rate", type=float, default=4e-5)
+    toolrl_train.add_argument("--rank", type=int, default=32)
+    toolrl_train.add_argument("--seed", type=int, default=42)
+    toolrl_train.add_argument("--run-name")
+    toolrl_train.add_argument(
+        "--swanlab-mode",
+        choices=("online", "offline", "local", "disabled"),
+        default="local",
+    )
+    toolrl_train.set_defaults(handler=command_toolrl_train)
+
+    toolrl_eval = subparsers.add_parser(
+        "toolrl-eval",
+        help="evaluate a base model or adapter on the ToolRL test split",
+    )
+    toolrl_eval.add_argument("--data", default="data/toolrl/test.jsonl")
+    toolrl_eval.add_argument("--output-dir", default="runs")
+    toolrl_eval.add_argument("--model", default="Qwen/Qwen3.5-4B")
+    toolrl_eval.add_argument("--model-path")
+    toolrl_eval.add_argument("--limit", type=int, default=0)
+    toolrl_eval.add_argument("--n", type=int, default=1)
+    toolrl_eval.add_argument("--temperature", type=float, default=0.0)
+    toolrl_eval.add_argument("--max-tokens", type=int, default=1024)
+    toolrl_eval.add_argument("--seed", type=int, default=42)
+    toolrl_eval.set_defaults(handler=command_toolrl_eval)
     return parser
 
 
