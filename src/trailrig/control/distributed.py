@@ -30,6 +30,8 @@ from trailrig.integrations.pytrio_backend import PyTRIOOptimizer
 from trailrig.provenance import collect_provenance
 from trailrig.storage import RunStore
 from trailrig.tasks import JsonTaskSource
+from trailrig.tracking import build_metrics_sink
+from trailrig.tracking.factory import prefixed
 from trailrig.trainers.grpo import TrainingBatch
 
 
@@ -120,6 +122,18 @@ def run_distributed_smoke(
                 "task_split": config.task_split,
             },
         ),
+    )
+    metrics = build_metrics_sink(
+        store,
+        tracking=config.tracking,
+        run_config={
+            "model": config.model,
+            "harness": config.harness.name,
+            "task_split": config.task_split,
+            "group_size": config.group_size,
+            "workers": workers,
+            "training": config.training,
+        },
     )
     port = _free_port()
     coordinator = f"http://127.0.0.1:{port}"
@@ -224,6 +238,14 @@ def run_distributed_smoke(
         )
         rollout = ExternalRolloutBatch(runs, summarize_harness_runs(runs))
         store.write_external_rollout(rollout, prefix="distributed")
+        metrics.log(
+            {
+                **prefixed("rollout", rollout.summary),
+                "scheduler/workers_used": len(experiment["workers"]),
+                "scheduler/episodes": experiment["episodes"],
+            },
+            step=0,
+        )
 
         prepared = HarnessGRPOTrainer(
             normalize_std=bool(config.training.get("normalize_std", True)),
@@ -275,6 +297,16 @@ def run_distributed_smoke(
             "checkpoint_path": checkpoint_path,
         }
         store.write_json("distributed/summary.json", payload)
+        if training_result is not None:
+            metrics.log(prefixed("train", training_result), step=1)
+        metrics.log(
+            {
+                "eval/trainable_examples": len(trainable.examples),
+                "eval/training_eligible_examples": len(prepared.examples),
+            },
+            step=2,
+        )
+        metrics.finish()
         return payload
     finally:
         for process in worker_processes:

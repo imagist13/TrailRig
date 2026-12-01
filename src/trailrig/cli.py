@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from trailrig import __version__
 from trailrig.actors.json_action import JsonActionParser
 from trailrig.actors.scripted import ScriptedCounterActor
 from trailrig.config import TrailRigConfig
@@ -42,6 +43,8 @@ from trailrig.rewards.counter import CounterReward
 from trailrig.rollouts.engine import RolloutBatch, RolloutEngine
 from trailrig.storage import RunStore
 from trailrig.tasks import JsonTaskSource
+from trailrig.tracking import build_metrics_sink
+from trailrig.tracking.factory import prefixed
 from trailrig.trainers.grpo import DryRunOptimizer, GRPOTrainer, TrainingBatch
 
 
@@ -423,6 +426,19 @@ def _external_provenance(
     )
 
 
+def _tracking_config(config: ExternalConfig) -> dict[str, Any]:
+    return {
+        "trailrig_version": __version__,
+        "model": config.model,
+        "harness": config.harness.name,
+        "task_split": config.task_split,
+        "group_size": config.group_size,
+        "backend": config.backend,
+        "training": config.training,
+        "reward": config.reward,
+    }
+
+
 def _run_external_rollout(
     config: ExternalConfig,
     backend: ChatModelBackend,
@@ -469,6 +485,13 @@ def command_external_eval(args: argparse.Namespace) -> int:
         overrides["max_tasks"] = args.max_tasks
     config = replace(config, **overrides)
     rollout, store, _ = _collect_external(config, training=False)
+    sink = build_metrics_sink(
+        store,
+        tracking=config.tracking,
+        run_config=_tracking_config(config),
+    )
+    sink.log(prefixed("eval", rollout.summary), step=0)
+    sink.finish()
     print(json.dumps({"run_dir": str(store.run_dir), "summary": rollout.summary}, indent=2))
     return 0
 
@@ -505,6 +528,11 @@ def command_external_train(args: argparse.Namespace) -> int:
         config,
         store,
         extra={"seed": seed, "steps": steps, "save_every": save_every},
+    )
+    sink = build_metrics_sink(
+        store,
+        tracking=config.tracking,
+        run_config=_tracking_config(config),
     )
     trainer = HarnessGRPOTrainer(
         normalize_std=bool(config.training.get("normalize_std", True)),
@@ -617,6 +645,18 @@ def command_external_train(args: argparse.Namespace) -> int:
             step_payload["checkpoint"] = checkpoint
 
         store.write_json(f"{prefix}/training/summary.json", step_payload)
+        sink.log(
+            {
+                **prefixed("rollout", step_payload["rollout"]),
+                **prefixed(
+                    "train",
+                    step_payload["update"] if step_payload["update"] is not None else {},
+                ),
+                "train/trainable_examples": step_payload["trainable_examples"],
+                "train/step": step,
+            },
+            step=step,
+        )
         step_summaries.append(step_payload)
 
     payload: dict[str, Any] = {
@@ -628,6 +668,15 @@ def command_external_train(args: argparse.Namespace) -> int:
         "step_summaries": step_summaries,
     }
     store.write_json("training/summary.json", payload)
+    sink.log(
+        {
+            "run/steps": steps,
+            "run/checkpoints": len(checkpoints),
+            "run/seed": seed if seed is not None else -1,
+        },
+        step=steps + 1,
+    )
+    sink.finish()
     print(json.dumps(to_jsonable(payload), indent=2))
     return 0
 

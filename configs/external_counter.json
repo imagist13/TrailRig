@@ -19,6 +19,15 @@
       "TRAILRIG_MAX_TURNS": "4"
     }
   },
+  "tracking": {
+    "kind": "swanlab",
+    "project": "TrailRig",
+    "mode": "offline",
+    "tags": [
+      "gateway",
+      "counter"
+    ]
+  },
   "training": {
     "algorithm": "grpo",
     "optimizer": "dry_run"

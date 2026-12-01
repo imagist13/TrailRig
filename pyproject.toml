@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trailrig"
-version = "0.4.1"
+version = "0.4.2"
 description = "A harness-first reinforcement learning framework for LLM agents."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -32,6 +32,9 @@ server = [
   "fastapi>=0.115",
   "httpx>=0.27",
   "uvicorn>=0.30",
+]
+tracking = [
+  "swanlab>=0.10.6,<0.11",
 ]
 
 [tool.setuptools.packages.find]

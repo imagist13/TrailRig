@@ -1,0 +1,274 @@
+{
+  "tasks": [
+    {
+      "id": "humaneval-000",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\nfrom typing import List\n\n\ndef has_close_elements(numbers: List[float], threshold: float) -> bool:\n    \"\"\" Check if in given list of numbers, are any two numbers closer to each other than\n    given threshold.\n    >>> has_close_elements([1.0, 2.0, 3.0], 0.5)\n    False\n    >>> has_close_elements([1.0, 2.8, 3.0, 4.0, 5.0, 2.0], 0.3)\n    True\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "has_close_elements",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate([1.0, 2.0, 3.9, 4.0, 5.0, 2.2], 0.3) == True\n    assert candidate([1.0, 2.0, 3.9, 4.0, 5.0, 2.2], 0.05) == False\n    assert candidate([1.0, 2.0, 5.9, 4.0, 5.0], 0.95) == True\n    assert candidate([1.0, 2.0, 5.9, 4.0, 5.0], 0.8) == False\n    assert candidate([1.0, 2.0, 3.0, 4.0, 5.0, 2.0], 0.1) == True\n    assert candidate([1.1, 2.2, 3.1, 4.1, 5.1], 1.0) == True\n    assert candidate([1.1, 2.2, 3.1, 4.1, 5.1], 0.5) == False\n\n"
+        }
+      },
+      "metadata": {
+        "split": "train",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-001",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\nfrom typing import List\n\n\ndef separate_paren_groups(paren_string: str) -> List[str]:\n    \"\"\" Input to this function is a string containing multiple groups of nested parentheses. Your goal is to\n    separate those group into separate strings and return the list of those.\n    Separate groups are balanced (each open brace is properly closed) and not nested within each other\n    Ignore any spaces in the input string.\n    >>> separate_paren_groups('( ) (( )) (( )( ))')\n    ['()', '(())', '(()())']\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "separate_paren_groups",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate('(()()) ((())) () ((())()())') == [\n        '(()())', '((()))', '()', '((())()())'\n    ]\n    assert candidate('() (()) ((())) (((())))') == [\n        '()', '(())', '((()))', '(((())))'\n    ]\n    assert candidate('(()(())((())))') == [\n        '(()(())((())))'\n    ]\n    assert candidate('( ) (( )) (( )( ))') == ['()', '(())', '(()())']\n"
+        }
+      },
+      "metadata": {
+        "split": "train",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-012",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\nfrom typing import List, Optional\n\n\ndef longest(strings: List[str]) -> Optional[str]:\n    \"\"\" Out of list of strings, return the longest one. Return the first one in case of multiple\n    strings of the same length. Return None in case the input list is empty.\n    >>> longest([])\n\n    >>> longest(['a', 'b', 'c'])\n    'a'\n    >>> longest(['a', 'bb', 'ccc'])\n    'ccc'\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "longest",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate([]) == None\n    assert candidate(['x', 'y', 'z']) == 'x'\n    assert candidate(['x', 'yyy', 'zzzz', 'www', 'kkkk', 'abc']) == 'zzzz'\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-013",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\n\n\ndef greatest_common_divisor(a: int, b: int) -> int:\n    \"\"\" Return a greatest common divisor of two integers a and b\n    >>> greatest_common_divisor(3, 5)\n    1\n    >>> greatest_common_divisor(25, 15)\n    5\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "greatest_common_divisor",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate(3, 7) == 1\n    assert candidate(10, 15) == 5\n    assert candidate(49, 14) == 7\n    assert candidate(144, 60) == 12\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-014",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\nfrom typing import List\n\n\ndef all_prefixes(string: str) -> List[str]:\n    \"\"\" Return list of all prefixes from shortest to longest of the input string\n    >>> all_prefixes('abc')\n    ['a', 'ab', 'abc']\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "all_prefixes",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate('') == []\n    assert candidate('asdfgh') == ['a', 'as', 'asd', 'asdf', 'asdfg', 'asdfgh']\n    assert candidate('WWW') == ['W', 'WW', 'WWW']\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-015",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\n\n\ndef string_sequence(n: int) -> str:\n    \"\"\" Return a string containing space-delimited numbers starting from 0 upto n inclusive.\n    >>> string_sequence(0)\n    '0'\n    >>> string_sequence(5)\n    '0 1 2 3 4 5'\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "string_sequence",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate(0) == '0'\n    assert candidate(3) == '0 1 2 3'\n    assert candidate(10) == '0 1 2 3 4 5 6 7 8 9 10'\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-016",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\n\n\ndef count_distinct_characters(string: str) -> int:\n    \"\"\" Given a string, find out how many distinct characters (regardless of case) does it consist of\n    >>> count_distinct_characters('xyzXYZ')\n    3\n    >>> count_distinct_characters('Jerry')\n    4\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "count_distinct_characters",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate('') == 0\n    assert candidate('abcde') == 5\n    assert candidate('abcde' + 'cade' + 'CADE') == 5\n    assert candidate('aaaaAAAAaaaa') == 1\n    assert candidate('Jerry jERRY JeRRRY') == 5\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-017",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\nfrom typing import List\n\n\ndef parse_music(music_string: str) -> List[int]:\n    \"\"\" Input to this function is a string representing musical notes in a special ASCII format.\n    Your task is to parse this string and return list of integers corresponding to how many beats does each\n    not last.\n\n    Here is a legend:\n    'o' - whole note, lasts four beats\n    'o|' - half note, lasts two beats\n    '.|' - quater note, lasts one beat\n\n    >>> parse_music('o o| .| o| o| .| .| .| .| o o')\n    [4, 2, 1, 2, 2, 1, 1, 1, 1, 4, 4]\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "parse_music",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate('') == []\n    assert candidate('o o o o') == [4, 4, 4, 4]\n    assert candidate('.| .| .| .|') == [1, 1, 1, 1]\n    assert candidate('o| o| .| .| o o o o') == [2, 2, 1, 1, 4, 4, 4, 4]\n    assert candidate('o| .| o| .| o o| o o|') == [2, 1, 2, 1, 4, 2, 4, 2]\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-018",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\n\n\ndef how_many_times(string: str, substring: str) -> int:\n    \"\"\" Find how many times a given substring can be found in the original string. Count overlaping cases.\n    >>> how_many_times('', 'a')\n    0\n    >>> how_many_times('aaa', 'a')\n    3\n    >>> how_many_times('aaaa', 'aa')\n    3\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "how_many_times",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate('', 'x') == 0\n    assert candidate('xyxyxyx', 'x') == 4\n    assert candidate('cacacacac', 'cac') == 4\n    assert candidate('john doe', 'john') == 1\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-019",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\nfrom typing import List\n\n\ndef sort_numbers(numbers: str) -> str:\n    \"\"\" Input is a space-delimited string of numberals from 'zero' to 'nine'.\n    Valid choices are 'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight' and 'nine'.\n    Return the string with numbers sorted from smallest to largest\n    >>> sort_numbers('three one five')\n    'one three five'\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "sort_numbers",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate('') == ''\n    assert candidate('three') == 'three'\n    assert candidate('three five nine') == 'three five nine'\n    assert candidate('five zero four seven nine eight') == 'zero four five seven eight nine'\n    assert candidate('six five four three two one zero') == 'zero one two three four five six'\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-020",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\nfrom typing import List, Tuple\n\n\ndef find_closest_elements(numbers: List[float]) -> Tuple[float, float]:\n    \"\"\" From a supplied list of numbers (of length at least two) select and return two that are the closest to each\n    other and return them in order (smaller number, larger number).\n    >>> find_closest_elements([1.0, 2.0, 3.0, 4.0, 5.0, 2.2])\n    (2.0, 2.2)\n    >>> find_closest_elements([1.0, 2.0, 3.0, 4.0, 5.0, 2.0])\n    (2.0, 2.0)\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "find_closest_elements",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate([1.0, 2.0, 3.9, 4.0, 5.0, 2.2]) == (3.9, 4.0)\n    assert candidate([1.0, 2.0, 5.9, 4.0, 5.0]) == (5.0, 5.9)\n    assert candidate([1.0, 2.0, 3.0, 4.0, 5.0, 2.2]) == (2.0, 2.2)\n    assert candidate([1.0, 2.0, 3.0, 4.0, 5.0, 2.0]) == (2.0, 2.0)\n    assert candidate([1.1, 2.2, 3.1, 4.1, 5.1]) == (2.2, 3.1)\n\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-021",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\nfrom typing import List\n\n\ndef rescale_to_unit(numbers: List[float]) -> List[float]:\n    \"\"\" Given list of numbers (of at least two elements), apply a linear transform to that list,\n    such that the smallest number will become 0 and the largest will become 1\n    >>> rescale_to_unit([1.0, 2.0, 3.0, 4.0, 5.0])\n    [0.0, 0.25, 0.5, 0.75, 1.0]\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "rescale_to_unit",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate([2.0, 49.9]) == [0.0, 1.0]\n    assert candidate([100.0, 49.9]) == [1.0, 0.0]\n    assert candidate([1.0, 2.0, 3.0, 4.0, 5.0]) == [0.0, 0.25, 0.5, 0.75, 1.0]\n    assert candidate([2.0, 1.0, 5.0, 3.0, 4.0]) == [0.25, 0.0, 1.0, 0.5, 0.75]\n    assert candidate([12.0, 11.0, 15.0, 13.0, 14.0]) == [0.25, 0.0, 1.0, 0.5, 0.75]\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-022",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\nfrom typing import List, Any\n\n\ndef filter_integers(values: List[Any]) -> List[int]:\n    \"\"\" Filter given list of any python values only for integers\n    >>> filter_integers(['a', 3.14, 5])\n    [5]\n    >>> filter_integers([1, 2, 3, 'abc', {}, []])\n    [1, 2, 3]\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "filter_integers",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate([]) == []\n    assert candidate([4, {}, [], 23.2, 9, 'adasd']) == [4, 9]\n    assert candidate([3, 'c', 3, 3, 'a', 'b']) == [3, 3, 3]\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-023",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\n\n\ndef strlen(string: str) -> int:\n    \"\"\" Return length of given string\n    >>> strlen('')\n    0\n    >>> strlen('abc')\n    3\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "strlen",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate('') == 0\n    assert candidate('x') == 1\n    assert candidate('asdasnakj') == 9\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-024",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\n\n\ndef largest_divisor(n: int) -> int:\n    \"\"\" For a given number n, find the largest number that divides n evenly, smaller than n\n    >>> largest_divisor(15)\n    5\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "largest_divisor",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate(3) == 1\n    assert candidate(7) == 1\n    assert candidate(10) == 5\n    assert candidate(100) == 50\n    assert candidate(49) == 7\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-025",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\nfrom typing import List\n\n\ndef factorize(n: int) -> List[int]:\n    \"\"\" Return list of prime factors of given integer in the order from smallest to largest.\n    Each of the factors should be listed number of times corresponding to how many times it appeares in factorization.\n    Input number should be equal to the product of all factors\n    >>> factorize(8)\n    [2, 2, 2]\n    >>> factorize(25)\n    [5, 5]\n    >>> factorize(70)\n    [2, 5, 7]\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "factorize",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate(2) == [2]\n    assert candidate(4) == [2, 2]\n    assert candidate(8) == [2, 2, 2]\n    assert candidate(3 * 19) == [3, 19]\n    assert candidate(3 * 19 * 3 * 19) == [3, 3, 19, 19]\n    assert candidate(3 * 19 * 3 * 19 * 3 * 19) == [3, 3, 3, 19, 19, 19]\n    assert candidate(3 * 19 * 19 * 19) == [3, 19, 19, 19]\n    assert candidate(3 * 2 * 3) == [2, 3, 3]\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-026",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\nfrom typing import List\n\n\ndef remove_duplicates(numbers: List[int]) -> List[int]:\n    \"\"\" From a list of integers, remove all elements that occur more than once.\n    Keep order of elements left the same as in the input.\n    >>> remove_duplicates([1, 2, 3, 2, 4])\n    [1, 3, 4]\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "remove_duplicates",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate([]) == []\n    assert candidate([1, 2, 3, 4]) == [1, 2, 3, 4]\n    assert candidate([1, 2, 3, 2, 4, 3, 5]) == [1, 4, 5]\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    },
+    {
+      "id": "humaneval-027",
+      "instruction": "Implement the following HumanEval function in solution.py. Use the write tool and create a complete Python file with the required imports and function implementation. Do not include tests or Markdown fences. Hidden tests will import from solution.py.\n\n\n\ndef flip_case(string: str) -> str:\n    \"\"\" For a given string, flip lowercase characters to uppercase and uppercase to lowercase.\n    >>> flip_case('Hello')\n    'hELLO'\n    \"\"\"\n\nWhen finished, reply with done.",
+      "payload": {
+        "verification": {
+          "entry_point": "flip_case",
+          "test": "\n\nMETADATA = {\n    'author': 'jt',\n    'dataset': 'test'\n}\n\n\ndef check(candidate):\n    assert candidate('') == ''\n    assert candidate('Hello!') == 'hELLO!'\n    assert candidate('These violent delights have violent ends') == 'tHESE VIOLENT DELIGHTS HAVE VIOLENT ENDS'\n"
+        }
+      },
+      "metadata": {
+        "split": "test",
+        "family": "humaneval",
+        "benchmark": "openai/openai_humaneval"
+      }
+    }
+  ]
+}

@@ -21,6 +21,7 @@ class ExternalConfig:
     harness: HarnessSpec
     training: dict[str, Any]
     reward: dict[str, Any]
+    tracking: dict[str, Any] | None = None
     task_split: str | None = None
     max_tasks: int | None = None
     run_name: str | None = None
@@ -55,6 +56,9 @@ class ExternalConfig:
         reward = payload.get("reward", {"kind": "counter"})
         if not isinstance(reward, dict):
             raise ConfigurationError("reward must be an object")
+        tracking = payload.get("tracking")
+        if tracking is not None and not isinstance(tracking, dict):
+            raise ConfigurationError("tracking must be an object or null")
         model = str(backend.get("model", "Qwen/Qwen3.5-4B"))
         config = cls(
             task_file=task_file,
@@ -79,6 +83,7 @@ class ExternalConfig:
             ),
             training=dict(training),
             reward=dict(reward),
+            tracking=dict(tracking) if tracking is not None else None,
             task_split=(
                 str(payload["task_split"]) if payload.get("task_split") is not None else None
             ),
@@ -117,6 +122,7 @@ class ExternalConfig:
             },
             "training": dict(self.training),
             "reward": dict(self.reward),
+            "tracking": dict(self.tracking) if self.tracking is not None else None,
             "task_split": self.task_split,
             "max_tasks": self.max_tasks,
             "run_name": self.run_name,

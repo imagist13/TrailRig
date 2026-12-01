@@ -106,4 +106,5 @@ v0.4 控制面、双 Worker 和统一垂直切片见
 [docs/v0.4-unified-slice.md](docs/v0.4-unified-slice.md)。
 首个真实 HumanEval adapter pilot 见
 [docs/experiments/humaneval-pilot.md](docs/experiments/humaneval-pilot.md)。
+SwanLab 实验追踪见 [docs/swanlab.md](docs/swanlab.md)。
 
