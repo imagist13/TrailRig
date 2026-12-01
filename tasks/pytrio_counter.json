@@ -1,0 +1,22 @@
+{
+  "tasks": [
+    {
+      "id": "pytrio-counter-hidden-001",
+      "instruction": "Start at 481516234. Add 729384651 once. You must calculate the new total yourself because the environment does not reveal it. Use the tools, then submit the final total.",
+      "payload": {
+        "start": 481516234,
+        "delta": 729384651,
+        "reveal_total": false
+      }
+    },
+    {
+      "id": "pytrio-counter-hidden-002",
+      "instruction": "Start at 918273645. Add 564738291 once. You must calculate the new total yourself because the environment does not reveal it. Use the tools, then submit the final total.",
+      "payload": {
+        "start": 918273645,
+        "delta": 564738291,
+        "reveal_total": false
+      }
+    }
+  ]
+}

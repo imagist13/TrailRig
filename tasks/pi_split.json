@@ -1,0 +1,113 @@
+{
+  "tasks": [
+    {
+      "id": "train-arith-01",
+      "instruction": "Compute (847 * 639) + (294 * 176). Use the write tool to create answer.txt containing only the final integer and no other text. When finished, reply with done.",
+      "payload": {"expected_files": {"answer.txt": "592977"}},
+      "metadata": {"split": "train", "family": "arithmetic"}
+    },
+    {
+      "id": "train-arith-02",
+      "instruction": "Compute (412 * 37) + (95 * 86). Use the write tool to create answer.txt containing only the final integer and no other text. When finished, reply with done.",
+      "payload": {"expected_files": {"answer.txt": "23414"}},
+      "metadata": {"split": "train", "family": "arithmetic"}
+    },
+    {
+      "id": "train-arith-03",
+      "instruction": "Compute (73 * 89) + (16 * 42). Use the write tool to create answer.txt containing only the final integer and no other text. When finished, reply with done.",
+      "payload": {"expected_files": {"answer.txt": "7169"}},
+      "metadata": {"split": "train", "family": "arithmetic"}
+    },
+    {
+      "id": "train-arith-04",
+      "instruction": "Compute (111 * 222) + (33 * 44). Use the write tool to create answer.txt containing only the final integer and no other text. When finished, reply with done.",
+      "payload": {"expected_files": {"answer.txt": "26094"}},
+      "metadata": {"split": "train", "family": "arithmetic"}
+    },
+    {
+      "id": "train-token-01",
+      "instruction": "Use the write tool to create token.txt containing exactly this text and no added words: 5f2c9a|TRAILRIG|731. When finished, reply with done.",
+      "payload": {"expected_files": {"token.txt": "5f2c9a|TRAILRIG|731"}},
+      "metadata": {"split": "train", "family": "copy"}
+    },
+    {
+      "id": "train-token-02",
+      "instruction": "Use the write tool to create token.txt containing exactly this text and no added words: AZ-17_qp|7f3. When finished, reply with done.",
+      "payload": {"expected_files": {"token.txt": "AZ-17_qp|7f3"}},
+      "metadata": {"split": "train", "family": "copy"}
+    },
+    {
+      "id": "train-json-01",
+      "instruction": "Use the write tool to create config.json containing exactly this JSON object and no markdown: {\"enabled\":true,\"retries\":3,\"name\":\"atlas\"}. When finished, reply with done.",
+      "payload": {"expected_files": {"config.json": "{\"enabled\":true,\"retries\":3,\"name\":\"atlas\"}"}},
+      "metadata": {"split": "train", "family": "json"}
+    },
+    {
+      "id": "train-json-02",
+      "instruction": "Use the write tool to create config.json containing exactly this JSON object and no markdown: {\"mode\":\"fast\",\"limit\":12}. When finished, reply with done.",
+      "payload": {"expected_files": {"config.json": "{\"mode\":\"fast\",\"limit\":12}"}},
+      "metadata": {"split": "train", "family": "json"}
+    },
+    {
+      "id": "train-transform-01",
+      "instruction": "Sort these words alphabetically: gamma,beta,alpha. Use the write tool to create output.txt containing only the sorted comma-separated list. When finished, reply with done.",
+      "payload": {"expected_files": {"output.txt": "alpha,beta,gamma"}},
+      "metadata": {"split": "train", "family": "transform"}
+    },
+    {
+      "id": "train-transform-02",
+      "instruction": "Convert this text to uppercase: trail rig 731. Use the write tool to create output.txt containing only the uppercase result. When finished, reply with done.",
+      "payload": {"expected_files": {"output.txt": "TRAIL RIG 731"}},
+      "metadata": {"split": "train", "family": "transform"}
+    },
+    {
+      "id": "dev-arith-01",
+      "instruction": "Compute (123 * 45) + 678. Use the write tool to create answer.txt containing only the final integer and no other text. When finished, reply with done.",
+      "payload": {"expected_files": {"answer.txt": "6213"}},
+      "metadata": {"split": "dev", "family": "arithmetic"}
+    },
+    {
+      "id": "dev-token-01",
+      "instruction": "Use the write tool to create token.txt containing exactly this text and no added words: DEV|4a9|ready. When finished, reply with done.",
+      "payload": {"expected_files": {"token.txt": "DEV|4a9|ready"}},
+      "metadata": {"split": "dev", "family": "copy"}
+    },
+    {
+      "id": "dev-json-01",
+      "instruction": "Use the write tool to create config.json containing exactly this JSON object and no markdown: {\"split\":\"dev\",\"ok\":true}. When finished, reply with done.",
+      "payload": {"expected_files": {"config.json": "{\"split\":\"dev\",\"ok\":true}"}},
+      "metadata": {"split": "dev", "family": "json"}
+    },
+    {
+      "id": "dev-transform-01",
+      "instruction": "Reverse the order of these words: one,two,three. Use the write tool to create output.txt containing only the reversed comma-separated list. When finished, reply with done.",
+      "payload": {"expected_files": {"output.txt": "three,two,one"}},
+      "metadata": {"split": "dev", "family": "transform"}
+    },
+    {
+      "id": "test-arith-01",
+      "instruction": "Compute (321 * 17) + 456. Use the write tool to create answer.txt containing only the final integer and no other text. When finished, reply with done.",
+      "payload": {"expected_files": {"answer.txt": "5913"}},
+      "metadata": {"split": "test", "family": "arithmetic"}
+    },
+    {
+      "id": "test-token-01",
+      "instruction": "Use the write tool to create token.txt containing exactly this text and no added words: TEST|8b2|sealed. When finished, reply with done.",
+      "payload": {"expected_files": {"token.txt": "TEST|8b2|sealed"}},
+      "metadata": {"split": "test", "family": "copy"}
+    },
+    {
+      "id": "test-json-01",
+      "instruction": "Use the write tool to create config.json containing exactly this JSON object and no markdown: {\"split\":\"test\",\"score\":97}. When finished, reply with done.",
+      "payload": {"expected_files": {"config.json": "{\"split\":\"test\",\"score\":97}"}},
+      "metadata": {"split": "test", "family": "json"}
+    },
+    {
+      "id": "test-transform-01",
+      "instruction": "Reverse the order of these words: red,green,blue. Use the write tool to create output.txt containing only the reversed comma-separated list. When finished, reply with done.",
+      "payload": {"expected_files": {"output.txt": "blue,green,red"}},
+      "metadata": {"split": "test", "family": "transform"}
+    }
+  ]
+}
+

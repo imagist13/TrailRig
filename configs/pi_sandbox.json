@@ -1,0 +1,41 @@
+{
+  "task_file": "../tasks/pi_split.json",
+  "output_dir": "../runs",
+  "group_size": 4,
+  "task_split": "dev",
+  "max_tasks": 1,
+  "run_name": null,
+  "backend": {
+    "kind": "pytrio",
+    "model": "Qwen/Qwen3.5-4B",
+    "enable_thinking": false
+  },
+  "harness": {
+    "name": "pi-1.5.2-docker",
+    "command": [
+      "python",
+      "/opt/trailrig/examples/pi_harness.py"
+    ],
+    "container_image": "trailrig-pi:1.5.2",
+    "result_file": "trailrig_result.json",
+    "timeout_seconds": 300,
+    "env": {
+      "TRAILRIG_PI_TEMPERATURE": "1.0",
+      "TRAILRIG_PI_TOOLS": "read,write,ls"
+    }
+  },
+  "reward": {
+    "kind": "files"
+  },
+  "training": {
+    "algorithm": "grpo",
+    "optimizer": "pytrio",
+    "normalize_std": true,
+    "advantage_epsilon": 1e-06,
+    "learning_rate": 1e-05,
+    "rank": 16,
+    "seed": 42,
+    "max_examples": 32,
+    "max_sequence_tokens": 8192
+  }
+}

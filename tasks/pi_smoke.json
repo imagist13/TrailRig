@@ -1,0 +1,13 @@
+{
+  "tasks": [
+    {
+      "id": "pi-write-answer",
+      "instruction": "Use the write tool to create a file named answer.txt in the current directory. The file must contain exactly the number 42 and no other text. Do not run shell commands. When finished, reply with done.",
+      "payload": {
+        "expected_files": {
+          "answer.txt": "42"
+        }
+      }
+    }
+  ]
+}

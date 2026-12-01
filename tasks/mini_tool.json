@@ -1,0 +1,28 @@
+{
+  "tasks": [
+    {
+      "id": "counter-001",
+      "instruction": "Start at 1. Add 4. Use the tools, then submit the final total.",
+      "payload": {
+        "start": 1,
+        "delta": 4
+      }
+    },
+    {
+      "id": "counter-002",
+      "instruction": "Start at -3. Add 8. Use the tools, then submit the final total.",
+      "payload": {
+        "start": -3,
+        "delta": 8
+      }
+    },
+    {
+      "id": "counter-003",
+      "instruction": "Start at 10. Add -2. Use the tools, then submit the final total.",
+      "payload": {
+        "start": 10,
+        "delta": -2
+      }
+    }
+  ]
+}

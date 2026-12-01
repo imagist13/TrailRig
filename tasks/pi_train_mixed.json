@@ -1,0 +1,22 @@
+{
+  "tasks": [
+    {
+      "id": "pi-arithmetic-expression",
+      "instruction": "Compute (847 * 639) + (294 * 176). Use the write tool to create answer.txt containing only the final integer and no other text. Do not use a calculator tool. When finished, reply with done.",
+      "payload": {
+        "expected_files": {
+          "answer.txt": "592977"
+        }
+      }
+    },
+    {
+      "id": "pi-json-format",
+      "instruction": "Use the write tool to create config.json containing exactly this JSON object and no markdown: {\"enabled\":true,\"retries\":3,\"name\":\"atlas\"}. When finished, reply with done.",
+      "payload": {
+        "expected_files": {
+          "config.json": "{\"enabled\":true,\"retries\":3,\"name\":\"atlas\"}"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "task_file": "../tasks/mini_tool.json",
+  "output_dir": "../runs",
+  "run_name": null,
+  "group_size": 2,
+  "max_steps": 4,
+  "temperature": 0.0,
+  "top_p": 1.0,
+  "actor": {
+    "kind": "scripted_counter"
+  },
+  "reward": {
+    "kind": "counter"
+  },
+  "training": {
+    "algorithm": "grpo",
+    "normalize_std": true,
+    "advantage_epsilon": 1e-06
+  }
+}
+

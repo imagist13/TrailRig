@@ -1,0 +1,27 @@
+{
+  "task_file": "../tasks/external_counter.json",
+  "output_dir": "../runs",
+  "group_size": 2,
+  "run_name": null,
+  "backend": {
+    "kind": "scripted_counter",
+    "model": "scripted-counter-gateway-v1"
+  },
+  "harness": {
+    "name": "counter-python",
+    "command": [
+      "python",
+      "{project_root}/examples/external_counter_harness.py"
+    ],
+    "result_file": "trailrig_result.json",
+    "timeout_seconds": 60,
+    "env": {
+      "TRAILRIG_MAX_TURNS": "4"
+    }
+  },
+  "training": {
+    "algorithm": "grpo",
+    "optimizer": "dry_run"
+  }
+}
+

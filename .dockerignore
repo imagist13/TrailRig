@@ -1,0 +1,8 @@
+.git
+.tools
+.pytest_cache
+.ruff_cache
+runs
+__pycache__
+*.pyc
+
