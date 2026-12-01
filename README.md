@@ -102,4 +102,6 @@ v0.2 外部 Harness 架构见
 Pi 1.5.2 接入见 [docs/pi.md](docs/pi.md)。
 v0.3 split、provenance、多步训练和容器方案见
 [docs/v0.3-experiment.md](docs/v0.3-experiment.md)。
+v0.4 控制面、双 Worker 和统一垂直切片见
+[docs/v0.4-unified-slice.md](docs/v0.4-unified-slice.md)。
 

@@ -113,6 +113,47 @@ class HarnessRun:
     def to_dict(self) -> dict[str, object]:
         return dict(to_jsonable(self))
 
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, object]) -> HarnessRun:
+        task_payload = payload["task"]
+        if not isinstance(task_payload, Mapping):
+            raise ValueError("run task must be an object")
+        exchange_payloads = payload.get("exchanges", [])
+        return cls(
+            id=str(payload["id"]),
+            task=Task(
+                id=str(task_payload["id"]),
+                instruction=str(task_payload["instruction"]),
+                payload=dict(task_payload.get("payload", {})),
+                metadata=dict(task_payload.get("metadata", {})),
+                seed=task_payload.get("seed"),
+            ),
+            group_id=str(payload["group_id"]),
+            sample_index=int(payload["sample_index"]),
+            harness_name=str(payload["harness_name"]),
+            model_version=str(payload["model_version"]),
+            exchanges=tuple(
+                GatewayExchange.from_dict(exchange)
+                for exchange in exchange_payloads
+                if isinstance(exchange, Mapping)
+            ),
+            workspace=str(payload["workspace"]),
+            stdout_path=str(payload["stdout_path"]),
+            stderr_path=str(payload["stderr_path"]),
+            exit_code=payload.get("exit_code"),
+            timed_out=bool(payload.get("timed_out", False)),
+            started_at=str(payload["started_at"]),
+            finished_at=(
+                str(payload["finished_at"]) if payload.get("finished_at") is not None else None
+            ),
+            error=str(payload["error"]) if payload.get("error") is not None else None,
+            result=dict(payload.get("result", {})),
+            total_reward=float(payload.get("total_reward", 0.0)),
+            reward_components=dict(payload.get("reward_components", {})),
+            success=bool(payload.get("success", False)),
+            metadata=dict(payload.get("metadata", {})),
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class ExternalRolloutBatch:

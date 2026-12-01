@@ -614,6 +614,57 @@ def command_external_train(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_serve(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+
+        from trailrig.control.api import create_app
+    except ImportError as exc:
+        raise ConfigurationError(
+            "control plane dependencies are missing; install with: pip install -e '.[server]'"
+        ) from exc
+    app = create_app(Path(args.store).resolve())
+    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
+    return 0
+
+
+def command_worker(args: argparse.Namespace) -> int:
+    try:
+        from trailrig.control.worker import run_worker
+    except ImportError as exc:
+        raise ConfigurationError(
+            "worker dependencies are missing; install with: pip install -e '.[server]'"
+        ) from exc
+    run_worker(
+        coordinator=args.coordinator,
+        config_path=Path(args.config).resolve(),
+        worker_id=args.worker_id,
+        capacity=args.capacity,
+        output_dir=Path(args.output_dir).resolve() if args.output_dir else None,
+        max_jobs=args.max_jobs,
+        poll_seconds=args.poll_seconds,
+    )
+    return 0
+
+
+def command_distributed_smoke(args: argparse.Namespace) -> int:
+    try:
+        from trailrig.control.distributed import run_distributed_smoke
+    except ImportError as exc:
+        raise ConfigurationError(
+            "distributed dependencies are missing; install with: pip install -e '.[server]'"
+        ) from exc
+    payload = run_distributed_smoke(
+        config_path=Path(args.config).resolve(),
+        workers=args.workers,
+        max_tasks=args.max_tasks,
+        split=args.split,
+        timeout_seconds=args.timeout_seconds,
+    )
+    print(json.dumps(to_jsonable(payload), indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="trailrig",
@@ -710,6 +761,34 @@ def build_parser() -> argparse.ArgumentParser:
     external_train_parser.add_argument("--save-every", type=int)
     external_train_parser.add_argument("--seed", type=int)
     external_train_parser.set_defaults(handler=command_external_train)
+
+    serve_parser = subparsers.add_parser("serve", help="start the TrailRig control plane")
+    serve_parser.add_argument("--store", default="runs/control.sqlite3")
+    serve_parser.add_argument("--host", default="127.0.0.1")
+    serve_parser.add_argument("--port", type=int, default=8765)
+    serve_parser.add_argument("--log-level", default="info")
+    serve_parser.set_defaults(handler=command_serve)
+
+    worker_parser = subparsers.add_parser("worker", help="start a pull-based episode worker")
+    worker_parser.add_argument("--coordinator", required=True)
+    worker_parser.add_argument("--config", required=True)
+    worker_parser.add_argument("--worker-id", required=True)
+    worker_parser.add_argument("--capacity", type=int, default=1)
+    worker_parser.add_argument("--output-dir")
+    worker_parser.add_argument("--max-jobs", type=int)
+    worker_parser.add_argument("--poll-seconds", type=float, default=1.0)
+    worker_parser.set_defaults(handler=command_worker)
+
+    distributed_parser = subparsers.add_parser(
+        "distributed-smoke",
+        help="run a real two-worker Pi/PyTRIO experiment",
+    )
+    distributed_parser.add_argument("--config", required=True)
+    distributed_parser.add_argument("--workers", type=int, default=2)
+    distributed_parser.add_argument("--max-tasks", type=int, default=1)
+    distributed_parser.add_argument("--split", choices=("train", "dev", "test"))
+    distributed_parser.add_argument("--timeout-seconds", type=float, default=900)
+    distributed_parser.set_defaults(handler=command_distributed_smoke)
     return parser
 
 

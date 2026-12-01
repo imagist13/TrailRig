@@ -1,0 +1,19 @@
+FROM redis:latest
+
+USER root
+COPY docker/vendor/node-v22.19.0-linux-x64.tar.gz /tmp/node.tar.gz
+RUN mkdir -p /opt/node \
+    && tar -xzf /tmp/node.tar.gz -C /opt/node --strip-components=1 \
+    && rm /tmp/node.tar.gz
+ENV PATH="/opt/node/bin:${PATH}"
+
+RUN npm install -g --ignore-scripts --no-audit --no-fund \
+    @earendil-works/pi-coding-agent@1.5.2
+
+COPY examples/pi_harness.mjs /opt/trailrig/examples/pi_harness.mjs
+RUN useradd --create-home --uid 10001 trailrig
+USER trailrig
+
+WORKDIR /workspace
+CMD ["pi", "--version"]
+

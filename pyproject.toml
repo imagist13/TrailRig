@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trailrig"
-version = "0.3.0"
+version = "0.4.0"
 description = "A harness-first reinforcement learning framework for LLM agents."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -27,6 +27,11 @@ dev = [
 ]
 pytrio = [
   "pytrio>=0.2.10,<0.3",
+]
+server = [
+  "fastapi>=0.115",
+  "httpx>=0.27",
+  "uvicorn>=0.30",
 ]
 
 [tool.setuptools.packages.find]

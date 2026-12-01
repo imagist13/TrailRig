@@ -13,10 +13,10 @@
   "harness": {
     "name": "pi-1.5.2-docker",
     "command": [
-      "python",
-      "/opt/trailrig/examples/pi_harness.py"
+      "node",
+      "/opt/trailrig/examples/pi_harness.mjs"
     ],
-    "container_image": "trailrig-pi:1.5.2",
+    "container_image": "trailrig-pi:local",
     "result_file": "trailrig_result.json",
     "timeout_seconds": 300,
     "env": {
