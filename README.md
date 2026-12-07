@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/logo.svg" width="620" alt="TrailRig">
+</p>
+
 # TrailRig
 
 **让现有 Agent Harness 直接成为可训练、可验证的 RL 环境。**

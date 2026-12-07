@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">TrailRig</title>
+  <desc id="desc">A minimal R-shaped trail with connected route nodes on a white background.</desc>
+
+  <rect width="1200" height="320" fill="#FFFFFF"/>
+
+  <g transform="translate(54 34)">
+    <path d="M32 222V46H151C202 46 222 70 222 106C222 143 198 162 151 162H32"
+          fill="none" stroke="#102A43" stroke-width="29"
+          stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M168 162L226 222"
+          fill="none" stroke="#102A43" stroke-width="29"
+          stroke-linecap="round"/>
+
+    <circle cx="32" cy="222" r="19" fill="#FFFFFF" stroke="#102A43" stroke-width="8"/>
+    <circle cx="32" cy="222" r="7" fill="#17B8A6"/>
+    <circle cx="222" cy="106" r="18" fill="#FFFFFF" stroke="#102A43" stroke-width="8"/>
+    <circle cx="222" cy="106" r="6" fill="#17B8A6"/>
+    <circle cx="226" cy="222" r="19" fill="#FFFFFF" stroke="#102A43" stroke-width="8"/>
+    <circle cx="226" cy="222" r="7" fill="#17B8A6"/>
+  </g>
+
+  <g font-family="Segoe UI Variable Display, Segoe UI, Arial, sans-serif">
+    <text x="350" y="170" fill="#102A43" font-size="98" font-weight="740" letter-spacing="-3.5">TrailRig</text>
+    <text x="356" y="225" fill="#6B7C8E" font-size="22" font-weight="650" letter-spacing="4">HARNESS · TRACE · TRAIN</text>
+  </g>
+</svg>
