@@ -20,12 +20,25 @@ class HarnessGRPOTrainer:
         *,
         normalize_std: bool = True,
         advantage_epsilon: float = 1e-6,
+        vocab_size: int | None = None,
     ) -> None:
+        if vocab_size is not None and vocab_size < 1:
+            raise ValueError("vocab_size must be positive")
         self.normalize_std = normalize_std
         self.advantage_epsilon = advantage_epsilon
+        self.vocab_size = vocab_size
 
     def prepare(self, rollout: ExternalRolloutBatch) -> TrainingBatch:
         eligible = [run for run in rollout.runs if run.eligible_for_training]
+        out_of_vocab = 0
+        if self.vocab_size is not None:
+            kept: list[HarnessRun] = []
+            for run in eligible:
+                if self._chain_in_vocabulary(run):
+                    kept.append(run)
+                else:
+                    out_of_vocab += 1
+            eligible = kept
         grouped: dict[str, list[HarnessRun]] = defaultdict(list)
         for run in eligible:
             grouped[run.group_id].append(run)
@@ -91,11 +104,28 @@ class HarnessGRPOTrainer:
             metadata={
                 "algorithm": "grpo",
                 "groups": len(grouped),
-                "eligible_runs": len(eligible),
-                "excluded_runs": len(rollout.runs) - len(eligible),
+                "eligible_runs": len(eligible) + out_of_vocab,
+                "excluded_runs": len(rollout.runs) - len(eligible) - out_of_vocab,
+                "dropped_out_of_vocab_runs": out_of_vocab,
                 "sequence_modes": dict(sequence_modes),
             },
         )
+
+    def _chain_in_vocabulary(self, run: HarnessRun) -> bool:
+        """Reject chains with token IDs the training tokenizer cannot embed.
+
+        Harness records can outlive a tokenizer change (resumed checkpoints,
+        mixed model versions). Training on such a chain is undefined, so the
+        whole run is dropped before it reaches a group or a batch.
+        """
+        limit = self.vocab_size
+        assert limit is not None
+        for exchange in run.exchanges:
+            completion = exchange.response.completion
+            for token_id in (*completion.prompt_token_ids, *completion.response_token_ids):
+                if token_id < 0 or token_id >= limit:
+                    return False
+        return True
 
     @staticmethod
     def _continuous_example(

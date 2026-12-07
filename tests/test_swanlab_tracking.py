@@ -44,6 +44,27 @@ def test_swanlab_sink_forwards_metrics_and_config() -> None:
     assert sdk.finished == ("success", None)
 
 
+def test_swanlab_sink_omits_unplottable_string_metrics() -> None:
+    sdk = _FakeSwanLab()
+    sink = SwanLabMetricsSink(
+        project="TrailRig",
+        name="run-1",
+        config={},
+        sdk=sdk,
+    )
+
+    sink.log(
+        {
+            "train/loss": 0.5,
+            "train/optimizer": "pytrio",
+            "run/state": "success",
+        },
+        step=1,
+    )
+
+    assert sdk.logs == [({"train/loss": 0.5}, 1)]
+
+
 def test_jsonl_metrics_sink_keeps_local_source_of_truth(tmp_path) -> None:
     store = RunStore(tmp_path / "run")
     sink = JsonlMetricsSink(store)

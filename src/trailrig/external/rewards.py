@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePath, PurePosixPath
 
 from trailrig.contracts import RewardResult, Task
 from trailrig.external.contracts import HarnessRun
@@ -20,11 +21,11 @@ def _infrastructure_result(run: HarnessRun) -> RewardResult:
     )
 
 
-def _fence_prelude(solution_path: Path) -> tuple[str, ...]:
+def _fence_prelude(solution_path: PurePath) -> tuple[str, ...]:
     """Grader lines that load a solution and strip Markdown code fences."""
     return (
         "from pathlib import Path",
-        f"source = Path({str(solution_path)!r}).read_text(encoding='utf-8')",
+        f"source = Path({solution_path.as_posix()!r}).read_text(encoding='utf-8')",
         "if source.lstrip().startswith('```'):",
         "    lines = source.splitlines()",
         "    if lines and lines[0].lstrip().startswith('```'):",
@@ -172,8 +173,17 @@ class _HumanEvalReward:
             },
         )
 
-    def _grader_source(self, solution_path: Path, entry_point: str, test_code: str) -> str:
-        raise NotImplementedError
+    def _grader_source(self, solution_path: PurePath, entry_point: str, test_code: str) -> str:
+        return "\n".join(
+            (
+                *_fence_prelude(solution_path),
+                "namespace = {}",
+                "exec(compile(source, 'solution.py', 'exec'), namespace)",
+                test_code,
+                f"check(namespace[{entry_point!r}])",
+                "",
+            )
+        )
 
     def _run_grader(
         self,
@@ -192,17 +202,16 @@ class HumanEvalReward(_HumanEvalReward):
         super().__init__(timeout_seconds=timeout_seconds)
         self.image = image
 
-    def _grader_source(self, solution_path: Path, entry_point: str, test_code: str) -> str:
-        return "\n".join(
-            (
-                *_fence_prelude(solution_path),
-                "namespace = {}",
-                "exec(compile(source, 'solution.py', 'exec'), namespace)",
-                test_code,
-                f"check(namespace[{entry_point!r}])",
-                "",
-            )
-        )
+    def _grader_source(
+        self,
+        solution_path: PurePath,
+        entry_point: str,
+        test_code: str,
+    ) -> str:
+        # The workspace is bind-mounted at /workspace in the container, so
+        # the host path would not resolve inside it.
+        container_path = PurePosixPath("/workspace") / solution_path.name
+        return super()._grader_source(container_path, entry_point, test_code)
 
     def _run_grader(
         self,
@@ -257,7 +266,7 @@ class HostHumanEvalReward(_HumanEvalReward):
         "typing",
     }
 
-    def _grader_source(self, solution_path: Path, entry_point: str, test_code: str) -> str:
+    def _grader_source(self, solution_path: PurePath, entry_point: str, test_code: str) -> str:
         allowed_imports = repr(sorted(self.ALLOWED_IMPORTS))
         return "\n".join(
             (
@@ -330,3 +339,199 @@ class HostHumanEvalReward(_HumanEvalReward):
             timeout=self.timeout_seconds,
             check=False,
         )
+
+
+class SandboxHumanEvalReward(_HumanEvalReward):
+    """Grade HumanEval inside the Go sandbox runtime without Docker.
+
+    The workspace is mounted read-only, the network namespace is empty and a
+    memory cap applies, so model-written code cannot reach the host network or
+    exhaust the machine while it is being scored.
+    """
+
+    def __init__(
+        self,
+        sandbox_binary: str,
+        *,
+        timeout_seconds: int = 15,
+        memory_bytes: int = 512 << 20,
+    ) -> None:
+        super().__init__(timeout_seconds=timeout_seconds)
+        self.sandbox_binary = sandbox_binary
+        self.memory_bytes = memory_bytes
+
+    def _grader_source(
+        self,
+        solution_path: PurePath,
+        entry_point: str,
+        test_code: str,
+    ) -> str:
+        # The workspace is bind-mounted at /workspace inside the sandbox, so
+        # the grader must open the container path rather than the host path.
+        container_path = PurePosixPath("/workspace") / solution_path.name
+        return super()._grader_source(container_path, entry_point, test_code)
+
+    def _run_grader(
+        self,
+        grader_path: Path,
+        workspace: Path,
+    ) -> subprocess.CompletedProcess[str]:
+        from trailrig.external.sandbox_eval import run_eval_in_sandbox
+
+        return run_eval_in_sandbox(
+            sandbox_binary=self.sandbox_binary,
+            workspace=workspace,
+            grader_path=grader_path,
+            timeout_seconds=self.timeout_seconds,
+            memory_bytes=self.memory_bytes,
+        )
+
+
+class SandboxPytestReward:
+    """Run hidden pytest code against a workspace inside the Go sandbox."""
+
+    def __init__(
+        self,
+        sandbox_binary: str,
+        *,
+        timeout_seconds: int = 30,
+        memory_bytes: int = 512 << 20,
+        pids: int = 128,
+        cpu_quota: int = 100000,
+        cpu_period: int = 100000,
+        partial: bool = False,
+    ) -> None:
+        self.sandbox_binary = sandbox_binary
+        self.timeout_seconds = timeout_seconds
+        self.memory_bytes = memory_bytes
+        self.pids = pids
+        self.cpu_quota = cpu_quota
+        self.cpu_period = cpu_period
+        self.partial = partial
+
+    def score(self, task: Task, run: HarnessRun) -> RewardResult:
+        if not run.eligible_for_training:
+            return _infrastructure_result(run)
+        verification = task.payload.get("verification")
+        if not isinstance(verification, dict):
+            return RewardResult(
+                total=0.0,
+                success=False,
+                metadata={"error": "verification must be an object"},
+            )
+        test_code = verification.get("test")
+        if not isinstance(test_code, str) or not test_code.strip():
+            return RewardResult(
+                total=0.0,
+                success=False,
+                metadata={"error": "verification.test must be non-empty"},
+            )
+        support_files = verification.get("files", {})
+        if not isinstance(support_files, dict):
+            return RewardResult(
+                total=0.0,
+                success=False,
+                metadata={"error": "verification.files must be an object"},
+            )
+
+        workspace = Path(run.workspace)
+        grader_path = workspace / ".trailrig_pytest_grade.py"
+        try:
+            grader_path.write_text(
+                self._grader_source(test_code, support_files),
+                encoding="utf-8",
+            )
+            from trailrig.external.sandbox_eval import run_eval_in_sandbox
+
+            completed = run_eval_in_sandbox(
+                sandbox_binary=self.sandbox_binary,
+                workspace=workspace,
+                grader_path=grader_path,
+                timeout_seconds=self.timeout_seconds,
+                memory_bytes=self.memory_bytes,
+                pids=self.pids,
+                cpu_quota=self.cpu_quota,
+                cpu_period=self.cpu_period,
+                readonly_workspace=False,
+            )
+        except subprocess.TimeoutExpired:
+            return RewardResult(
+                total=-1.0,
+                components={"infrastructure": -1.0},
+                success=False,
+                metadata={"error": "grader_timeout"},
+            )
+        except OSError as exc:
+            return RewardResult(
+                total=-1.0,
+                components={"infrastructure": -1.0},
+                success=False,
+                metadata={"error": f"grader_infrastructure: {exc}"},
+            )
+        finally:
+            grader_path.unlink(missing_ok=True)
+
+        success = completed.returncode == 0
+        partial_score = _pytest_pass_fraction(completed.stdout + completed.stderr)
+        total = 1.0 if success else (partial_score if self.partial else 0.0)
+        return RewardResult(
+            total=total,
+            components={
+                "tests": 1.0 if success else 0.0,
+                "partial_tests": partial_score,
+            },
+            success=success,
+            metadata={
+                "test_exit_code": completed.returncode,
+                "partial_score": partial_score,
+                "stdout": completed.stdout[-4000:],
+                "stderr": completed.stderr[-4000:],
+            },
+        )
+
+    def _grader_source(self, test_code: str, support_files: dict[object, object]) -> str:
+        lines = [
+            "import os",
+            "import sys",
+            "from pathlib import Path",
+            "hidden = Path('/tmp/trailrig-hidden')",
+            "hidden.mkdir(parents=True, exist_ok=True)",
+            "test_path = hidden / 'test_hidden.py'",
+            f"test_path.write_text({test_code!r}, encoding='utf-8')",
+        ]
+        for raw_name, raw_content in support_files.items():
+            relative = PurePosixPath(str(raw_name))
+            if (
+                relative.is_absolute()
+                or not relative.parts
+                or any(part in ("", ".", "..") for part in relative.parts)
+            ):
+                raise OSError(f"unsafe hidden test file path: {raw_name}")
+            target = "/tmp/trailrig-hidden/" + relative.as_posix()
+            lines.extend(
+                [
+                    f"target = Path({target!r})",
+                    "target.parent.mkdir(parents=True, exist_ok=True)",
+                    f"target.write_text({str(raw_content)!r}, encoding='utf-8')",
+                ]
+            )
+        lines.extend(
+            [
+                "sys.path.insert(0, '/workspace')",
+                "os.chdir('/workspace')",
+                "import pytest",
+                "raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', str(test_path)]))",
+            ]
+        )
+        return "\n".join(lines) + "\n"
+
+
+def _pytest_pass_fraction(output: str) -> float:
+    counts: dict[str, int] = {}
+    for label in ("passed", "failed", "errors", "skipped", "xfailed", "xpassed"):
+        match = re.search(rf"(\d+)\s+{label}\b", output)
+        if match:
+            counts[label] = int(match.group(1))
+    passed = counts.get("passed", 0)
+    total = sum(counts.values())
+    return passed / total if total else 0.0

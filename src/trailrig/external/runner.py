@@ -235,6 +235,7 @@ class LocalHarnessRunner:
             stderr = ""
             error = f"{type(exc).__name__}: {exc}"
 
+        limited = self.gateway.session_limited(session_id)
         exchanges = self.gateway.exchanges(session_id)
         self.gateway.end_session(session_id)
         stdout_path.write_text(stdout, encoding="utf-8")
@@ -242,6 +243,8 @@ class LocalHarnessRunner:
         result = _safe_json(result_path)
         if exit_code == 0 and not result:
             error = "missing_harness_result"
+        if limited:
+            run.metadata = {"limited": True}
         run.finish(
             exit_code=exit_code,
             timed_out=timed_out,

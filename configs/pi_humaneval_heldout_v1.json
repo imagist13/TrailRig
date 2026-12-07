@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "protocol_id": "pi-humaneval-heldout-v1",
+  "config_file": "pi_humaneval_stats.json",
+  "task_file": "../tasks/humaneval_stats.json",
+  "train": {
+    "split": "train",
+    "task_ids": [
+      "humaneval-000",
+      "humaneval-001",
+      "humaneval-002",
+      "humaneval-003",
+      "humaneval-004",
+      "humaneval-005"
+    ]
+  },
+  "evaluation": {
+    "split": "test",
+    "task_ids": [
+      "humaneval-012",
+      "humaneval-013",
+      "humaneval-014",
+      "humaneval-015",
+      "humaneval-016",
+      "humaneval-017",
+      "humaneval-018",
+      "humaneval-019",
+      "humaneval-020",
+      "humaneval-021",
+      "humaneval-022",
+      "humaneval-023",
+      "humaneval-024",
+      "humaneval-025",
+      "humaneval-026",
+      "humaneval-027"
+    ]
+  },
+  "seeds": [
+    42,
+    43
+  ],
+  "workers": 4,
+  "group_size": 4,
+  "steps": 2,
+  "save_every": 1,
+  "decision": {
+    "bootstrap_samples": 20000,
+    "bootstrap_seed": 12345,
+    "min_mean_delta": 0.05,
+    "max_task_regression": 0.25,
+    "max_infrastructure_failure_rate": 0.02,
+    "require_all_seed_directions_positive": true
+  }
+}

@@ -24,7 +24,13 @@ class _RecordingBackend:
         self.tool_calls = tool_calls
         self.requests: list[ChatCompletionRequest] = []
 
-    def complete(self, request: ChatCompletionRequest) -> GatewayCompletion:
+    def complete(
+        self,
+        request: ChatCompletionRequest,
+        *,
+        session_id: str = "default",
+    ) -> GatewayCompletion:
+        del session_id
         self.requests.append(request)
         response_tokens = stable_text_tokens(self.text or "tool_call")
         return GatewayCompletion(
@@ -41,9 +47,14 @@ class _RecordingBackend:
 
 
 class _SlowBackend(_RecordingBackend):
-    def complete(self, request: ChatCompletionRequest) -> GatewayCompletion:
+    def complete(
+        self,
+        request: ChatCompletionRequest,
+        *,
+        session_id: str = "default",
+    ) -> GatewayCompletion:
         time.sleep(0.1)
-        return super().complete(request)
+        return super().complete(request, session_id=session_id)
 
 
 def _post(

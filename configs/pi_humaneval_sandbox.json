@@ -1,0 +1,43 @@
+{
+  "task_file": "../tasks/humaneval_pilot.json",
+  "output_dir": "../runs",
+  "group_size": 4,
+  "task_split": "train",
+  "run_name": null,
+  "backend": {
+    "kind": "pytrio",
+    "model": "Qwen/Qwen3.5-4B",
+    "enable_thinking": false
+  },
+  "harness": {
+    "name": "pi-1.5.2-host",
+    "command": [
+      "python",
+      "{project_root}/examples/pi_harness.py"
+    ],
+    "result_file": "trailrig_result.json",
+    "timeout_seconds": 300,
+    "recipe": "pi",
+    "env": {
+      "TRAILRIG_PI_TEMPERATURE": "1.0"
+    }
+  },
+  "reward": {
+    "kind": "sandbox_humaneval",
+    "timeout_seconds": 15,
+    "memory_bytes": 536870912
+  },
+  "training": {
+    "algorithm": "grpo",
+    "optimizer": "pytrio",
+    "normalize_std": true,
+    "advantage_epsilon": 1e-06,
+    "learning_rate": 1e-05,
+    "rank": 16,
+    "seed": 42,
+    "steps": 2,
+    "save_every": 1,
+    "max_examples": 32,
+    "max_sequence_tokens": 8192
+  }
+}

@@ -7,7 +7,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from trailrig.contracts import RewardRecording, Task, to_jsonable, utc_now
+from trailrig.errors import ConfigurationError
 from trailrig.gateway.contracts import GatewayExchange
+
+MAX_TURNS_ENV = "TRAILRIG_MAX_TURNS"
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +23,26 @@ class HarnessSpec:
     timeout_seconds: float = 300.0
     env: Mapping[str, str] = field(default_factory=dict)
     container_image: str | None = None
+    recipe: str | None = None
+    network: str = "host"
+
+    @property
+    def max_turns(self) -> int | None:
+        """Per-session model call limit taken from ``TRAILRIG_MAX_TURNS``."""
+        raw = self.env.get(MAX_TURNS_ENV)
+        if raw is None or not str(raw).strip():
+            return None
+        try:
+            value = int(str(raw))
+        except ValueError as exc:
+            raise ConfigurationError(
+                f"harness env {MAX_TURNS_ENV} must be a positive integer, got {raw!r}"
+            ) from exc
+        if value < 1:
+            raise ConfigurationError(
+                f"harness env {MAX_TURNS_ENV} must be a positive integer, got {raw!r}"
+            )
+        return value
 
 
 @dataclass(slots=True)
@@ -82,8 +105,13 @@ class HarnessRun(RewardRecording):
 
     @property
     def eligible_for_training(self) -> bool:
+        turn_limited = (
+            self.metadata.get("limited") is True
+            and self.exit_code is not None
+            and not self.timed_out
+        )
         return (
-            self.process_completed
+            (self.process_completed or turn_limited)
             and bool(self.exchanges)
             and any(exchange.response.completion.response_token_ids for exchange in self.exchanges)
         )

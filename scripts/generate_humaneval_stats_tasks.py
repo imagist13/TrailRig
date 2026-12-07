@@ -2,16 +2,31 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-TRAIN_IDS = {0, 1}
+TRAIN_IDS = set(range(0, 6))
 TEST_IDS = set(range(12, 28))
 
 
 def fetch_rows() -> list[dict]:
+    try:
+        return _fetch_github_rows()
+    except OSError:
+        return _fetch_huggingface_rows()
+
+
+def _fetch_github_rows() -> list[dict]:
+    url = "https://raw.githubusercontent.com/openai/human-eval/master/data/HumanEval.jsonl.gz"
+    with urllib.request.urlopen(url, timeout=60) as response:
+        payload = gzip.decompress(response.read()).decode("utf-8")
+    return [json.loads(line) for line in payload.splitlines() if line.strip()]
+
+
+def _fetch_huggingface_rows() -> list[dict]:
     params = urllib.parse.urlencode(
         {
             "dataset": "openai/openai_humaneval",

@@ -73,8 +73,13 @@ class SwanLabMetricsSink:
     def log(self, metrics: Mapping[str, object], *, step: int | None = None) -> None:
         if self.disabled or self.sdk is None:
             return
+        chart_metrics = {
+            key: value for key, value in metrics.items() if isinstance(value, (int, float, bool))
+        }
+        if not chart_metrics:
+            return
         try:
-            self.sdk.log(dict(metrics), step=step)
+            self.sdk.log(chart_metrics, step=step)
         except Exception as exc:
             if not self.fail_open:
                 raise

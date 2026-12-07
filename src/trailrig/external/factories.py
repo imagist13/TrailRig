@@ -11,7 +11,10 @@ from trailrig.external.rewards import (
     HostHumanEvalReward,
     HumanEvalReward,
     PiArtifactReward,
+    SandboxHumanEvalReward,
+    SandboxPytestReward,
 )
+from trailrig.external.sandbox_eval import locate_sandbox_binary
 from trailrig.gateway.backends import (
     ChatModelBackend,
     PyTriOSamplingBackend,
@@ -38,9 +41,36 @@ def create_reward(config: ExternalConfig) -> Any:
         )
     if kind == "host_humaneval":
         return HostHumanEvalReward(timeout_seconds=int(config.reward.get("timeout_seconds", 15)))
+    if kind == "sandbox_humaneval":
+        configured = config.reward.get("sandbox_binary")
+        try:
+            binary = locate_sandbox_binary(str(configured) if configured else None)
+        except FileNotFoundError as exc:
+            raise ConfigurationError(str(exc)) from exc
+        return SandboxHumanEvalReward(
+            binary,
+            timeout_seconds=int(config.reward.get("timeout_seconds", 15)),
+            memory_bytes=int(config.reward.get("memory_bytes", 512 << 20)),
+        )
+    if kind == "sandbox_pytest":
+        configured = config.reward.get("sandbox_binary")
+        try:
+            binary = locate_sandbox_binary(str(configured) if configured else None)
+        except FileNotFoundError as exc:
+            raise ConfigurationError(str(exc)) from exc
+        return SandboxPytestReward(
+            binary,
+            timeout_seconds=int(config.reward.get("timeout_seconds", 30)),
+            memory_bytes=int(config.reward.get("memory_bytes", 512 << 20)),
+            pids=int(config.reward.get("pids", 128)),
+            cpu_quota=int(config.reward.get("cpu_quota", 100000)),
+            cpu_period=int(config.reward.get("cpu_period", 100000)),
+            partial=bool(config.reward.get("partial", False)),
+        )
     raise ConfigurationError(
         f"unsupported external reward {kind!r}; "
-        "available: counter, files, humaneval, host_humaneval"
+        "available: counter, files, humaneval, host_humaneval, "
+        "sandbox_humaneval, sandbox_pytest"
     )
 
 

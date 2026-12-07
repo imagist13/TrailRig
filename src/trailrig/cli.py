@@ -373,7 +373,7 @@ def _run_external_rollout(
     *,
     prefix: str | None = None,
 ) -> ExternalRolloutBatch:
-    with ModelGateway(backend) as gateway:
+    with ModelGateway(backend, max_turns=config.harness.max_turns) as gateway:
         runner = LocalHarnessRunner(
             gateway=gateway,
             spec=config.harness,
@@ -460,10 +460,6 @@ def command_external_train(args: argparse.Namespace) -> int:
         tracking=config.tracking,
         run_config=_tracking_config(config),
     )
-    trainer = HarnessGRPOTrainer(
-        normalize_std=bool(config.training.get("normalize_std", True)),
-        advantage_epsilon=float(config.training.get("advantage_epsilon", 1e-6)),
-    )
     try:
         import pytrio
 
@@ -488,6 +484,11 @@ def command_external_train(args: argparse.Namespace) -> int:
             config.model,
             enable_thinking=bool(config.backend.get("enable_thinking", False)),
             sdk=pytrio,
+        )
+        trainer = HarnessGRPOTrainer(
+            normalize_std=bool(config.training.get("normalize_std", True)),
+            advantage_epsilon=float(config.training.get("advantage_epsilon", 1e-6)),
+            vocab_size=backend.vocab_size,
         )
         prefix = f"steps/{step:04d}"
         rollout = _run_external_rollout(config, backend, store, tasks, prefix=prefix)
@@ -607,6 +608,70 @@ def command_external_train(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_agent(args: argparse.Namespace) -> int:
+    """Run the Python sidecar a Go worker calls for plans and scoring."""
+    import signal
+    import threading
+
+    from trailrig.agent.server import AgentSidecar
+
+    config = ExternalConfig.load(Path(args.config).resolve())
+    admin_token = (
+        args.token if args.token is not None else os.environ.get("TRAILRIG_AGENT_TOKEN", "")
+    )
+    gateway_token = (
+        args.gateway_token
+        if args.gateway_token is not None
+        else os.environ.get("TRAILRIG_GATEWAY_TOKEN", "trailrig-local")
+    )
+    sidecar = AgentSidecar(
+        config,
+        results_dir=Path(args.results_dir).resolve() if args.results_dir else None,
+        host=args.host,
+        port=args.port,
+        gateway_port=args.gateway_port,
+        gateway_token=gateway_token,
+        admin_token=admin_token,
+    )
+    sidecar.start()
+    payload = {
+        "pid": os.getpid(),
+        "agent_url": sidecar.agent_url,
+        "gateway_url": sidecar.gateway_url,
+        "results_dir": str(sidecar.results_dir),
+    }
+    if args.ready_file:
+        ready_file = Path(args.ready_file).resolve()
+        ready_file.parent.mkdir(parents=True, exist_ok=True)
+        temporary = ready_file.with_name(f".{ready_file.name}.tmp")
+        temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, ready_file)
+    print(json.dumps(payload, indent=2), flush=True)
+
+    stop = threading.Event()
+
+    def handle_signal(signum: int, frame: object) -> None:
+        del signum, frame
+        stop.set()
+
+    previous: dict[int, Any] = {}
+    for name in ("SIGINT", "SIGTERM"):
+        number = getattr(signal, name, None)
+        if number is None:
+            continue
+        try:
+            previous[number] = signal.signal(number, handle_signal)
+        except (OSError, ValueError):
+            continue
+    try:
+        stop.wait()
+    finally:
+        sidecar.stop()
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+    return 0
+
+
 def command_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
@@ -658,6 +723,38 @@ def command_distributed_smoke(args: argparse.Namespace) -> int:
         model_path=args.model_path,
         task_id=args.task_id,
         group_size=args.group_size,
+    )
+    print(json.dumps(to_jsonable(payload), indent=2))
+    return 0
+
+
+def command_go_distributed(args: argparse.Namespace) -> int:
+    """Run the external harness on the Go static-shard sandbox runtime."""
+    from trailrig.control.go_distributed import run_go_distributed
+
+    payload = run_go_distributed(
+        config_path=Path(args.config).resolve(),
+        workers=args.workers,
+        max_tasks=args.max_tasks,
+        split=args.split,
+        timeout_seconds=args.timeout_seconds,
+        train=not args.no_train,
+        model_path=args.model_path,
+        task_id=args.task_id,
+        group_size=args.group_size,
+        steps=args.steps,
+        save_every=args.save_every,
+        seed=args.seed,
+        capacity=args.capacity,
+        go_dir=Path(args.go_dir).resolve() if args.go_dir else None,
+        bin_dir=Path(args.bin_dir).resolve() if args.bin_dir else None,
+        control_binary=args.control_binary,
+        worker_binary=args.worker_binary,
+        state_dir=Path(args.state_dir).resolve() if args.state_dir else None,
+        userns=args.userns,
+        cgroup_root=args.cgroup_root,
+        output_dir=Path(args.output_dir).resolve() if args.output_dir else None,
+        run_name=args.run_name,
     )
     print(json.dumps(to_jsonable(payload), indent=2))
     return 0
@@ -760,6 +857,26 @@ def build_parser() -> argparse.ArgumentParser:
     external_train_parser.add_argument("--seed", type=int)
     external_train_parser.set_defaults(handler=command_external_train)
 
+    agent_parser = subparsers.add_parser(
+        "agent",
+        help="start the Python agent sidecar used by Go sandbox workers",
+    )
+    agent_parser.add_argument("--config", default="configs/external_counter.json")
+    agent_parser.add_argument("--host", default="127.0.0.1")
+    agent_parser.add_argument("--port", type=int, default=0)
+    agent_parser.add_argument("--gateway-port", type=int, default=0)
+    agent_parser.add_argument(
+        "--token",
+        help="admin token for Go workers (default: TRAILRIG_AGENT_TOKEN)",
+    )
+    agent_parser.add_argument(
+        "--gateway-token",
+        help="model gateway API key (default: TRAILRIG_GATEWAY_TOKEN or trailrig-local)",
+    )
+    agent_parser.add_argument("--results-dir")
+    agent_parser.add_argument("--ready-file", help="write the bound URLs here once serving")
+    agent_parser.set_defaults(handler=command_agent)
+
     serve_parser = subparsers.add_parser("serve", help="start the TrailRig control plane")
     serve_parser.add_argument("--store", default="runs/control.sqlite3")
     serve_parser.add_argument("--host", default="127.0.0.1")
@@ -792,6 +909,54 @@ def build_parser() -> argparse.ArgumentParser:
     distributed_parser.add_argument("--task-id")
     distributed_parser.add_argument("--group-size", type=int)
     distributed_parser.set_defaults(handler=command_distributed_smoke)
+
+    go_distributed_parser = subparsers.add_parser(
+        "go-distributed",
+        help="run an external-harness experiment on the Go static-shard runtime",
+    )
+    go_distributed_parser.add_argument("--config", required=True)
+    go_distributed_parser.add_argument("--workers", type=int, default=2)
+    go_distributed_parser.add_argument("--max-tasks", type=int)
+    go_distributed_parser.add_argument("--split", choices=("train", "dev", "test"))
+    go_distributed_parser.add_argument("--timeout-seconds", type=float, default=900)
+    go_distributed_parser.add_argument("--no-train", action="store_true")
+    go_distributed_parser.add_argument(
+        "--model-path",
+        help="optional PyTRIO checkpoint for sampling (requires --no-train)",
+    )
+    go_distributed_parser.add_argument("--task-id")
+    go_distributed_parser.add_argument("--group-size", type=int)
+    go_distributed_parser.add_argument(
+        "--steps",
+        type=int,
+        default=1,
+        help="roll out and train repeatedly, refreshing sampler weights between steps",
+    )
+    go_distributed_parser.add_argument(
+        "--save-every",
+        type=int,
+        help="save and hot-swap sampler weights every N steps (default: the last step)",
+    )
+    go_distributed_parser.add_argument(
+        "--seed",
+        type=int,
+        help="override training.seed for this run",
+    )
+    go_distributed_parser.add_argument("--capacity", type=int, default=1)
+    go_distributed_parser.add_argument("--go-dir", help="Go module directory (default: go/)")
+    go_distributed_parser.add_argument("--bin-dir", help="directory holding the Go binaries")
+    go_distributed_parser.add_argument("--control-binary", help="path to trailrigd")
+    go_distributed_parser.add_argument("--worker-binary", help="path to trailrig-worker")
+    go_distributed_parser.add_argument("--state-dir", help="sandbox/image cache directory")
+    go_distributed_parser.add_argument(
+        "--userns",
+        action="store_true",
+        help="map sandbox root to an unprivileged host user",
+    )
+    go_distributed_parser.add_argument("--cgroup-root", help="cgroup v2 mount")
+    go_distributed_parser.add_argument("--output-dir")
+    go_distributed_parser.add_argument("--run-name")
+    go_distributed_parser.set_defaults(handler=command_go_distributed)
 
     return parser
 

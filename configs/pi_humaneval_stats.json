@@ -10,25 +10,33 @@
     "enable_thinking": false
   },
   "harness": {
-    "name": "pi-1.5.2-host",
+    "name": "pi-1.5.2",
     "command": [
       "python",
       "{project_root}/examples/pi_harness.py"
     ],
     "result_file": "trailrig_result.json",
     "timeout_seconds": 300,
+    "recipe": "pi",
+    "network": "bridge",
     "env": {
       "TRAILRIG_PI_TEMPERATURE": "1.0"
     }
   },
   "reward": {
-    "kind": "host_humaneval",
+    "kind": "sandbox_humaneval",
+    "memory_bytes": 536870912,
+    "pids": 128,
+    "cpu_quota": 100000,
+    "cpu_period": 100000,
     "timeout_seconds": 15
   },
   "tracking": {
     "kind": "swanlab",
     "project": "TrailRig",
-    "mode": "local",
+    "mode": "online",
+    "group": "pi-humaneval-heldout-v1",
+    "fail_open": false,
     "tags": [
       "pi",
       "humaneval",

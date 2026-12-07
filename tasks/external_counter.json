@@ -6,6 +6,9 @@
       "payload": {
         "start": 1,
         "delta": 4
+      },
+      "metadata": {
+        "split": "train"
       }
     },
     {
@@ -14,6 +17,9 @@
       "payload": {
         "start": -3,
         "delta": 8
+      },
+      "metadata": {
+        "split": "train"
       }
     }
   ]

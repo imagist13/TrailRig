@@ -11,8 +11,13 @@ from trailrig.gateway.server import ModelGateway
 class _TextBackend:
     model_version = "anthropic-probe-v1"
 
-    def complete(self, request: ChatCompletionRequest) -> GatewayCompletion:
-        del request
+    def complete(
+        self,
+        request: ChatCompletionRequest,
+        *,
+        session_id: str = "default",
+    ) -> GatewayCompletion:
+        del request, session_id
         response_tokens = stable_text_tokens("pong")
         return GatewayCompletion(
             completion=Completion(

@@ -5,7 +5,10 @@ import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from trailrig.contracts import Completion, Task
+from trailrig.errors import ConfigurationError
 from trailrig.external.contracts import ExternalRolloutBatch, HarnessSpec, summarize_harness_runs
 from trailrig.external.rewards import ExternalCounterReward
 from trailrig.external.runner import LocalHarnessRunner
@@ -134,6 +137,77 @@ def test_external_trainer_merges_prefix_extended_model_calls() -> None:
     assert example.sequence_ids == (1, 2, 10, 11, 20, 21, 30, 31)
     assert example.old_logprobs == (0.0, 0.0, -0.1, -0.2, 0.0, 0.0, -0.3, -0.4)
     assert example.loss_mask == (0, 0, 1, 1, 0, 0, 1, 1)
+
+
+def _fake_run(
+    episode_id: str,
+    *,
+    group_id: str = "task",
+    prompt_ids: tuple[int, ...] = (1, 2),
+    response_ids: tuple[int, ...] = (3, 4),
+    reward: float = 1.0,
+) -> SimpleNamespace:
+    completion = Completion(
+        text="tool",
+        prompt_token_ids=prompt_ids,
+        response_token_ids=response_ids,
+        response_logprobs=tuple(-0.1 for _ in response_ids),
+    )
+    exchange = SimpleNamespace(
+        response=SimpleNamespace(completion=completion, tool_calls=()),
+    )
+    return SimpleNamespace(
+        id=episode_id,
+        group_id=group_id,
+        total_reward=reward,
+        success=True,
+        exchanges=(exchange,),
+        task=SimpleNamespace(id=group_id),
+        harness_name="fake",
+        eligible_for_training=True,
+    )
+
+
+def test_trainer_drops_chains_with_out_of_vocabulary_tokens() -> None:
+    good = _fake_run("good", reward=1.0)
+    negative = _fake_run("negative", prompt_ids=(-1, 2), reward=0.0)
+    too_large = _fake_run("too-large", response_ids=(3, 99), reward=0.5)
+    batch = ExternalRolloutBatch((good, negative, too_large), {})
+
+    prepared = HarnessGRPOTrainer(vocab_size=10).prepare(batch)
+
+    assert [example.episode_id for example in prepared.examples] == ["good"]
+    assert prepared.metadata["dropped_out_of_vocab_runs"] == 2
+    assert prepared.metadata["eligible_runs"] == 3
+    assert prepared.metadata["excluded_runs"] == 0
+    assert prepared.group_reward_means == {"task": 1.0}
+
+
+def test_trainer_keeps_every_chain_without_a_vocabulary_limit() -> None:
+    batch = ExternalRolloutBatch((_fake_run("a", reward=1.0), _fake_run("b", reward=0.0)), {})
+    prepared = HarnessGRPOTrainer().prepare(batch)
+
+    assert len(prepared.examples) == 2
+    assert prepared.metadata["dropped_out_of_vocab_runs"] == 0
+
+
+def test_invalid_vocab_size_is_rejected() -> None:
+    with pytest.raises(ValueError, match="vocab_size"):
+        HarnessGRPOTrainer(vocab_size=0)
+
+
+def test_harness_spec_reads_max_turns_from_the_environment() -> None:
+    assert HarnessSpec(name="h", command=("x",)).max_turns is None
+    assert HarnessSpec(name="h", command=("x",), env={"TRAILRIG_MAX_TURNS": "3"}).max_turns == 3
+
+    for value in ("0", "-2", "many"):
+        spec = HarnessSpec(
+            name="h",
+            command=("x",),
+            env={"TRAILRIG_MAX_TURNS": value},
+        )
+        with pytest.raises(ConfigurationError, match="TRAILRIG_MAX_TURNS"):
+            _ = spec.max_turns
 
 
 def test_parse_qwen_tool_calls() -> None:

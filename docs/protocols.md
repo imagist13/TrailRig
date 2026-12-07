@@ -106,8 +106,9 @@ Gateway 的 `/v1`，`env_key` 指向一个值为 access token 或 session id 的
 由 `external-eval` / `external-train` / `worker` 启动的 Harness 会自动获得上述
 环境变量，不需要手动设置。
 
-仓库测试覆盖请求转换、响应渲染和 SSE 事件序列；真实 Claude Code / Codex
-二进制的端到端回归需要额外安装运行时，尚未进入 CI。
+仓库测试覆盖请求转换、响应渲染和 SSE 事件序列。Claude Code 2.1.248 与
+Codex 0.146.1 已通过本地确定性 Gateway 的真实二进制冒烟；该检查需要本机
+安装 CLI，因此尚未进入 CI。
 
 ## 限制
 

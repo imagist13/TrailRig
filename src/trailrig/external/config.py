@@ -80,6 +80,8 @@ class ExternalConfig:
                     if harness_payload.get("container_image")
                     else None
                 ),
+                recipe=(str(harness_payload["recipe"]) if harness_payload.get("recipe") else None),
+                network=str(harness_payload.get("network", "host")),
             ),
             training=dict(training),
             reward=dict(reward),
@@ -100,6 +102,8 @@ class ExternalConfig:
             raise ConfigurationError(f"task file does not exist: {self.task_file}")
         if self.harness.timeout_seconds <= 0:
             raise ConfigurationError("harness.timeout_seconds must be positive")
+        if self.harness.network not in ("host", "none", "bridge"):
+            raise ConfigurationError("harness.network must be host, none, or bridge")
         if self.task_split not in (None, "train", "dev", "test"):
             raise ConfigurationError("task_split must be train, dev, test, or null")
         if self.max_tasks is not None and self.max_tasks < 1:
@@ -119,6 +123,8 @@ class ExternalConfig:
                 "timeout_seconds": self.harness.timeout_seconds,
                 "env": dict(self.harness.env),
                 "container_image": self.harness.container_image,
+                "recipe": self.harness.recipe,
+                "network": self.harness.network,
             },
             "training": dict(self.training),
             "reward": dict(self.reward),

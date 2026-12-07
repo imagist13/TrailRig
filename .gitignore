@@ -10,7 +10,9 @@ runs/
 experiments/
 data/
 .tools/
+/go/bin/
 /.pi/
+/.archify/
 /docker/vendor/
 
 

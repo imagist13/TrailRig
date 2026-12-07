@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from trailrig.contracts import Completion, stable_text_tokens
@@ -33,7 +35,12 @@ class ChatModelBackend(Protocol):
 
     model_version: str
 
-    def complete(self, request: ChatCompletionRequest) -> GatewayCompletion: ...
+    def complete(
+        self,
+        request: ChatCompletionRequest,
+        *,
+        session_id: str = "default",
+    ) -> GatewayCompletion: ...
 
 
 def _request_text(messages: Sequence[Mapping[str, object]]) -> str:
@@ -50,7 +57,13 @@ class ScriptedCounterBackend:
 
     model_version = "scripted-counter-gateway-v1"
 
-    def complete(self, request: ChatCompletionRequest) -> GatewayCompletion:
+    def complete(
+        self,
+        request: ChatCompletionRequest,
+        *,
+        session_id: str = "default",
+    ) -> GatewayCompletion:
+        del session_id
         user_text = "\n".join(
             str(message.get("content", ""))
             for message in request.messages
@@ -173,6 +186,67 @@ def normalize_messages_for_qwen(
     return normalized
 
 
+@dataclass(frozen=True, slots=True)
+class PromptMemo:
+    """The exact tokens sampled for one turn, replayed into later prompts.
+
+    Harnesses echo the assistant message in their own serialization before the
+    next request. Re-rendering that echo can change the tokens (tool calls are
+    reformatted, whitespace moves), which breaks the token-prefix chain a
+    multi-turn training sequence needs. Substituting the raw sampled text back
+    into the echoed message keeps every earlier turn a strict token prefix.
+    """
+
+    prompt_token_ids: tuple[int, ...]
+    response_token_ids: tuple[int, ...]
+    response_text: str
+
+
+def _is_token_prefix(expected: Sequence[int], candidate: Sequence[int]) -> bool:
+    return len(candidate) >= len(expected) and tuple(candidate[: len(expected)]) == tuple(expected)
+
+
+def _substitute_memos(
+    messages: Sequence[Mapping[str, object]],
+    memos: Sequence[PromptMemo],
+) -> list[dict[str, object]] | None:
+    """Replace echoed assistant messages with the text that produced them."""
+    assistant_indices = [
+        index for index, message in enumerate(messages) if message.get("role") == "assistant"
+    ]
+    if not assistant_indices:
+        return None
+    substituted = [dict(message) for message in messages]
+    changed = False
+    for index, memo in zip(reversed(assistant_indices), reversed(memos), strict=False):
+        if not memo.response_text:
+            continue
+        message = dict(substituted[index])
+        message["content"] = memo.response_text
+        message.pop("tool_calls", None)
+        substituted[index] = message
+        changed = True
+    return substituted if changed else None
+
+
+def tokenizer_vocab_size(tokenizer: object) -> int | None:
+    """Largest token ID a tokenizer can emit, when it exposes a usable size.
+
+    ``vocab_size`` excludes added special tokens while ``len(tokenizer)``
+    includes them, and the embedding matrix is sized for the latter; Qwen 3.5
+    emits IDs above ``vocab_size``, so filtering with it drops valid chains.
+    """
+    try:
+        size: object = len(tokenizer)  # type: ignore[arg-type]
+    except TypeError:
+        size = None
+    if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+        size = getattr(tokenizer, "vocab_size", None)
+    if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+        return None
+    return size
+
+
 class PyTriOSamplingBackend:
     """Render chat requests and sample through a PyTRIO SamplingClient."""
 
@@ -190,6 +264,22 @@ class PyTriOSamplingBackend:
         self.model_version = model_version
         self.enable_thinking = enable_thinking
         self.sdk = sdk
+        self._memos: dict[str, list[PromptMemo]] = {}
+        self._memo_lock = threading.Lock()
+
+    @property
+    def vocab_size(self) -> int | None:
+        """Tokenizer vocabulary size, when the tokenizer exposes a usable one."""
+        return tokenizer_vocab_size(self.tokenizer)
+
+    def begin_session(self, session_id: str) -> None:
+        """Start a fresh prefix chain for a new harness session."""
+        with self._memo_lock:
+            self._memos[session_id] = []
+
+    def end_session(self, session_id: str) -> None:
+        with self._memo_lock:
+            self._memos.pop(session_id, None)
 
     @classmethod
     def connect(
@@ -218,7 +308,35 @@ class PyTriOSamplingBackend:
             sdk=pytrio,
         )
 
-    def _render_prompt(self, request: ChatCompletionRequest) -> tuple[int, ...]:
+    def _render_prompt(
+        self,
+        request: ChatCompletionRequest,
+        *,
+        memos: Sequence[PromptMemo] = (),
+    ) -> tuple[tuple[int, ...], bool | None]:
+        """Render the prompt, replaying sampled turns when it keeps the prefix.
+
+        Returns the token IDs plus whether the previous turn's prompt and
+        response are a strict token prefix of the result (``None`` on the first
+        turn, where there is nothing to preserve).
+        """
+        messages = normalize_messages_for_qwen(request.messages)
+        if memos:
+            substituted = _substitute_memos(messages, memos)
+            if substituted is not None:
+                candidate = self._apply_chat_template(substituted, request)
+                previous = memos[-1]
+                expected = previous.prompt_token_ids + previous.response_token_ids
+                if _is_token_prefix(expected, candidate):
+                    return candidate, True
+            return self._apply_chat_template(messages, request), False
+        return self._apply_chat_template(messages, request), None
+
+    def _apply_chat_template(
+        self,
+        messages: Sequence[Mapping[str, object]],
+        request: ChatCompletionRequest,
+    ) -> tuple[int, ...]:
         kwargs: dict[str, object] = {
             "tokenize": True,
             "add_generation_prompt": True,
@@ -226,7 +344,6 @@ class PyTriOSamplingBackend:
         }
         if request.tools:
             kwargs["tools"] = list(request.tools)
-        messages = normalize_messages_for_qwen(request.messages)
         try:
             token_ids = self.tokenizer.apply_chat_template(
                 messages,
@@ -262,11 +379,18 @@ class PyTriOSamplingBackend:
             raise ConfigurationError("chat template did not return integer token IDs")
         return tuple(int(token) for token in token_ids)
 
-    def complete(self, request: ChatCompletionRequest) -> GatewayCompletion:
+    def complete(
+        self,
+        request: ChatCompletionRequest,
+        *,
+        session_id: str = "default",
+    ) -> GatewayCompletion:
         sdk = self.sdk
         if sdk is None:
             raise ConfigurationError("PyTRIO SDK is not configured")
-        prompt_token_ids = self._render_prompt(request)
+        with self._memo_lock:
+            memos = tuple(self._memos.get(session_id, ()))
+        prompt_token_ids, prefix_preserved = self._render_prompt(request, memos=memos)
         params = request.sampling
         sampling_params = sdk.SamplingParams(
             max_tokens=params.max_tokens,
@@ -293,15 +417,21 @@ class PyTriOSamplingBackend:
             text = self.tokenizer.decode(response_token_ids, skip_special_tokens=True)
         raw_text = str(text)
         tool_calls = parse_tool_calls(raw_text)
+        memo = PromptMemo(prompt_token_ids, response_token_ids, raw_text)
+        with self._memo_lock:
+            self._memos.setdefault(session_id, []).append(memo)
+        usage: dict[str, Any] = {
+            "input_tokens": int(getattr(response, "input_tokens", 0)),
+            "output_tokens": int(getattr(response, "output_tokens", 0)),
+        }
+        if prefix_preserved is not None:
+            usage["prompt_prefix_preserved"] = prefix_preserved
         completion = Completion(
             text=raw_text,
             prompt_token_ids=prompt_token_ids,
             response_token_ids=response_token_ids,
             response_logprobs=response_logprobs,
             finish_reason=str(getattr(sequence, "stop_reason", "stop")),
-            usage={
-                "input_tokens": int(getattr(response, "input_tokens", 0)),
-                "output_tokens": int(getattr(response, "output_tokens", 0)),
-            },
+            usage=usage,
         )
         return GatewayCompletion(completion=completion, tool_calls=tool_calls)

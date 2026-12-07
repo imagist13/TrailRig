@@ -27,6 +27,10 @@ _POST_ROUTES = frozenset({"/v1/chat/completions", "/v1/messages", "/v1/responses
 _STREAM_PING_SECONDS = 15.0
 
 
+class TurnLimitExceeded(ValueError):
+    """A session made more model calls than its configured ``max_turns``."""
+
+
 def _sampling_params(payload: Mapping[str, Any]) -> SamplingParams:
     max_tokens = payload.get("max_tokens", payload.get("max_completion_tokens", 512))
     stop = payload.get("stop", ())
@@ -171,6 +175,12 @@ class _GatewayHandler(BaseHTTPRequestHandler):
             self._write_error(401, "invalid gateway token")
             return
         try:
+            self.server.gateway.reserve_turn(session_id)
+        except TurnLimitExceeded as exc:
+            self._discard_body()
+            self._write_error(400, str(exc))
+            return
+        try:
             payload = self._read_json()
             if route == "/v1/messages":
                 self._handle_anthropic(payload, session_id)
@@ -208,7 +218,7 @@ class _GatewayHandler(BaseHTTPRequestHandler):
     ) -> tuple[GatewayCompletion, str]:
         started_at = utc_now()
         started = time.perf_counter()
-        response = self.server.gateway.backend.complete(request)
+        response = self.server.gateway.backend.complete(request, session_id=session_id)
         latency_ms = (time.perf_counter() - started) * 1000
         request_id, _ = self.server.gateway.record_exchange(
             request,
@@ -359,16 +369,22 @@ class ModelGateway:
         host: str = "127.0.0.1",
         port: int = 0,
         access_token: str = "trailrig-local",
+        max_turns: int | None = None,
     ) -> None:
+        if max_turns is not None and max_turns < 1:
+            raise ValueError("max_turns must be positive")
         self.backend = backend
         self.host = host
         self.port = port
         self.access_token = access_token
+        self.max_turns = max_turns
         self._server: _GatewayHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._exchanges: dict[str, list[GatewayExchange]] = defaultdict(list)
         self._sessions: dict[str, tuple[str, str]] = {}
+        self._turns: dict[str, int] = {}
+        self._limited: set[str] = set()
 
     @property
     def base_url(self) -> str:
@@ -406,10 +422,44 @@ class ModelGateway:
         with self._lock:
             self._sessions[session_id] = (task_id, group_id)
             self._exchanges[session_id] = []
+            self._turns[session_id] = 0
+            self._limited.discard(session_id)
+        self._notify_backend("begin_session", session_id)
 
     def end_session(self, session_id: str) -> None:
         with self._lock:
             self._sessions.pop(session_id, None)
+            self._turns.pop(session_id, None)
+            self._limited.discard(session_id)
+        self._notify_backend("end_session", session_id)
+
+    def _notify_backend(self, method: str, session_id: str) -> None:
+        """Let backends keep per-session state (e.g. a prefix memo chain)."""
+        hook = getattr(self.backend, method, None)
+        if callable(hook):
+            hook(session_id)
+
+    def reserve_turn(self, session_id: str) -> None:
+        """Count one model call, raising once the session limit is reached.
+
+        A request counts as a turn as soon as it is authenticated, even when
+        the backend later fails; the limit bounds harness loops, not samples.
+        """
+        with self._lock:
+            if self.max_turns is None:
+                return
+            used = self._turns.get(session_id, 0)
+            if used >= self.max_turns:
+                self._limited.add(session_id)
+                raise TurnLimitExceeded(
+                    f"session {session_id!r} reached max_turns={self.max_turns}"
+                )
+            self._turns[session_id] = used + 1
+
+    def session_limited(self, session_id: str) -> bool:
+        """Whether the session hit its turn limit before it ended."""
+        with self._lock:
+            return session_id in self._limited
 
     def session_id_for_token(self, token: str) -> str | None:
         """Return the session id when a harness authenticates with it."""

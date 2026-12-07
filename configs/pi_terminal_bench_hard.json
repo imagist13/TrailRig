@@ -1,0 +1,63 @@
+{
+  "task_file": "../tasks/terminal_bench_deterministic_tarball.json",
+  "output_dir": "../runs",
+  "group_size": 4,
+  "task_split": "train",
+  "run_name": null,
+  "backend": {
+    "kind": "pytrio",
+    "model": "Qwen/Qwen3.5-4B",
+    "enable_thinking": false
+  },
+  "harness": {
+    "name": "pi-terminal-bench",
+    "command": [
+      "python",
+      "{project_root}/examples/pi_harness.py"
+    ],
+    "result_file": "trailrig_result.json",
+    "timeout_seconds": 1800,
+    "recipe": "pi",
+    "network": "bridge",
+    "env": {
+      "TRAILRIG_PI_TOOLS": "read,write,edit,bash,ls",
+      "TRAILRIG_MAX_TURNS": "64",
+      "TRAILRIG_PI_TEMPERATURE": "1.0"
+    }
+  },
+  "reward": {
+    "kind": "sandbox_pytest",
+    "partial": true,
+    "timeout_seconds": 120,
+    "memory_bytes": 1073741824,
+    "pids": 128,
+    "cpu_quota": 100000,
+    "cpu_period": 100000
+  },
+  "tracking": {
+    "kind": "swanlab",
+    "project": "TrailRig",
+    "mode": "online",
+    "group": "pi-terminal-bench-hard-v1",
+    "fail_open": false,
+    "tags": [
+      "pi",
+      "terminal-bench",
+      "deterministic-tarball",
+      "hard"
+    ]
+  },
+  "training": {
+    "algorithm": "grpo",
+    "optimizer": "pytrio",
+    "normalize_std": true,
+    "advantage_epsilon": 1e-06,
+    "learning_rate": 1e-05,
+    "rank": 16,
+    "seed": 42,
+    "steps": 2,
+    "save_every": 1,
+    "max_examples": 320,
+    "max_sequence_tokens": 16384
+  }
+}
