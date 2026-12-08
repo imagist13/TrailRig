@@ -10,7 +10,7 @@ TrailRig 不在 Agent 内部加钩子。Pi、Claude Code、Codex 或任意支持
 协议的 Harness 原样运行；TrailRig 记录真实模型调用、工具结果与奖励，再把这些
 轨迹交给 GRPO 和 PyTRIO 训练。
 
-`v0.5.0` · Python `>=3.11` · MIT
+`v0.5.1` · Python `>=3.11` · MIT
 
 ![TrailRig 训练闭环](docs/assets/trailrig-overview.svg)
 
@@ -35,11 +35,14 @@ trailrig doctor
 trailrig init my-agent
 cd my-agent
 trailrig dev
+trailrig run
 trailrig inspect runs/<run-id>
 ```
 
 生成的 `trailrig.yaml`、`harness.py` 和任务文件都是普通项目文件。替换
 `harness.py` 即可接入自己的 CLI Agent；本地模式是进程隔离，不是安全沙箱。
+`trailrig run` 使用现有 Go sandbox，`trailrig train` 继续使用现有 PyTRIO
+训练闭环；两者需要 Linux/WSL 和 Go 二进制。
 
 仓库维护者验证完整本地闭环：
 

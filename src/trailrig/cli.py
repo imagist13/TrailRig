@@ -97,6 +97,53 @@ def command_inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_run(args: argparse.Namespace) -> int:
+    from trailrig.developer.service import run_application
+
+    payload = run_application(
+        Path(args.config),
+        train=False,
+        task_id=args.task_id,
+        max_tasks=args.max_tasks,
+        workers=args.workers,
+        capacity=args.capacity,
+        runtime_mode=args.runtime,
+    )
+    print(json.dumps(to_jsonable(payload), ensure_ascii=False, indent=2))
+    return 0
+
+
+def _selected_training_config(value: str | None, legacy_default: str) -> Path:
+    if value:
+        return Path(value).resolve()
+    developer = Path("trailrig.yaml")
+    return developer.resolve() if developer.is_file() else Path(legacy_default).resolve()
+
+
+def _run_developer_application(
+    args: argparse.Namespace,
+    *,
+    path: Path,
+    train: bool,
+) -> int:
+    from trailrig.developer.service import run_application
+
+    payload = run_application(
+        path,
+        train=train,
+        task_id=getattr(args, "task_id", None),
+        max_tasks=getattr(args, "max_tasks", None),
+        steps=getattr(args, "steps", None) or 1,
+        save_every=getattr(args, "save_every", None),
+        seed=getattr(args, "seed", None),
+        workers=getattr(args, "workers", None),
+        capacity=getattr(args, "capacity", None),
+        runtime_mode=getattr(args, "runtime", None),
+    )
+    print(json.dumps(to_jsonable(payload), ensure_ascii=False, indent=2))
+    return 0
+
+
 def build_engine(config: TrailRigConfig) -> tuple[RolloutEngine, Sequence]:
     actor_kind = config.actor.get("kind")
     if actor_kind != "scripted_counter":
@@ -137,14 +184,20 @@ def collect(config: TrailRigConfig) -> tuple[RolloutBatch, RunStore]:
 
 
 def command_eval(args: argparse.Namespace) -> int:
-    config = TrailRigConfig.load(Path(args.config).resolve())
+    path = _selected_training_config(args.config, "configs/mini_tool.json")
+    if path.suffix.lower() in (".yaml", ".yml"):
+        return _run_developer_application(args, path=path, train=False)
+    config = TrailRigConfig.load(path)
     batch, store = collect(config)
     print(json.dumps({"run_dir": str(store.run_dir), "summary": batch.summary}, indent=2))
     return 0
 
 
 def command_train(args: argparse.Namespace) -> int:
-    config = TrailRigConfig.load(Path(args.config).resolve())
+    path = _selected_training_config(args.config, "configs/mini_tool.json")
+    if path.suffix.lower() in (".yaml", ".yml"):
+        return _run_developer_application(args, path=path, train=True)
+    config = TrailRigConfig.load(path)
     algorithm = config.training.get("algorithm")
     if algorithm != "grpo":
         raise ConfigurationError(f"unsupported training algorithm {algorithm!r}; available: grpo")
@@ -859,15 +912,40 @@ def build_parser() -> argparse.ArgumentParser:
     inspect_parser.add_argument("--json", action="store_true")
     inspect_parser.set_defaults(handler=command_inspect)
 
+    run_parser = subparsers.add_parser(
+        "run",
+        help="run the project on the configured real runtime, without training",
+    )
+    run_parser.add_argument("--config", default="trailrig.yaml")
+    run_parser.add_argument("--task-id")
+    run_parser.add_argument("--max-tasks", type=int)
+    run_parser.add_argument("--workers", type=int)
+    run_parser.add_argument("--capacity", type=int)
+    run_parser.add_argument("--runtime", choices=("local", "sandbox"))
+    run_parser.set_defaults(handler=command_run)
+
     eval_parser = subparsers.add_parser("eval", help="collect and score rollouts")
-    eval_parser.add_argument("--config", default="configs/mini_tool.json")
+    eval_parser.add_argument("--config")
+    eval_parser.add_argument("--task-id")
+    eval_parser.add_argument("--max-tasks", type=int)
+    eval_parser.add_argument("--workers", type=int)
+    eval_parser.add_argument("--capacity", type=int)
+    eval_parser.add_argument("--runtime", choices=("local", "sandbox"))
     eval_parser.set_defaults(handler=command_eval)
 
     train_parser = subparsers.add_parser(
         "train",
         help="prepare a GRPO batch and run the configured optimizer adapter",
     )
-    train_parser.add_argument("--config", default="configs/mini_tool.json")
+    train_parser.add_argument("--config")
+    train_parser.add_argument("--task-id")
+    train_parser.add_argument("--max-tasks", type=int)
+    train_parser.add_argument("--steps", type=int)
+    train_parser.add_argument("--save-every", type=int)
+    train_parser.add_argument("--seed", type=int)
+    train_parser.add_argument("--workers", type=int)
+    train_parser.add_argument("--capacity", type=int)
+    train_parser.add_argument("--runtime", choices=("local", "sandbox"))
     train_parser.set_defaults(handler=command_train)
 
     replay_parser = subparsers.add_parser("replay", help="inspect one saved episode")

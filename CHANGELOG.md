@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Route `trailrig run` and YAML-backed `eval` through the existing Go static-shard sandbox.
+- Route YAML-backed `trailrig train` through the existing Go sandbox and PyTRIO/GRPO path.
+- Add `runtime` YAML settings, a `run_sandbox` Python API, and explicit local/sandbox diagnostics.
+
 ## 0.5.0 - Developer Preview
 
 - Add the stable `trailrig.api` facade for tasks, rewards, backends, runs, and inspection.

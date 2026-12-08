@@ -13,6 +13,7 @@ trailrig doctor
 trailrig init my-agent
 cd my-agent
 trailrig dev
+trailrig run
 trailrig inspect runs/<run-id>
 ```
 
@@ -57,6 +58,12 @@ reward:
 training:
   algorithm: grpo
   optimizer: dry_run
+
+runtime:
+  mode: sandbox
+  workers: 1
+  capacity: 1
+  timeout_seconds: 900
 ```
 
 `{python}` 会替换为运行 TrailRig 的 Python 解释器，`{project_root}` 会替换为
@@ -70,9 +77,29 @@ training:
 | `trailrig doctor` | 检查 Python、模板、可选依赖和项目配置 |
 | `trailrig init <dir>` | 从 wheel 内置模板创建项目 |
 | `trailrig dev` | 使用本地进程运行一个任务 |
+| `trailrig run` | 使用配置的 Go sandbox 运行真实评测 |
+| `trailrig eval` | `run` 的评测别名 |
+| `trailrig train` | Go sandbox + PyTRIO/GRPO 真实训练 |
 | `trailrig inspect <run>` | 查看任务、奖励、调用次数和失败项 |
 
 `doctor` 中 PyTRIO、Go 和 Linux 沙箱是可选项。缺少它们不会阻止 `trailrig dev`。
+
+`dev` 与 `run` 的语义不同：
+
+- `dev` 使用 `LocalHarnessRunner`，适合快速接入和调试。
+- `run` 使用现有 Go static-shard、sidecar、worker 和 sandbox 路径。
+- `train` 在同一 Go 路径上调用现有 PyTRIO/GRPO 更新与 checkpoint 流程。
+
+`run` 和 `train` 需要 Linux/WSL，以及可访问的 Go 项目目录或预编译
+`trailrigd` / `trailrig-worker`。可在 YAML 中设置：
+
+```yaml
+runtime:
+  mode: sandbox
+  go_dir: /path/to/TrailRig/go
+  bin_dir: /path/to/TrailRig/go/bin
+  state_dir: .trailrig/state
+```
 
 ## Harness 契约
 
@@ -98,6 +125,10 @@ from trailrig.api import DeveloperConfig, Reward, RunResult, inspect, run
 
 result = run("trailrig.yaml")
 report = inspect(result["run_dir"])
+
+# 真实 Go sandbox；train=True 时执行现有 PyTRIO/GRPO 更新
+from trailrig.api import run_sandbox
+sandbox_result = run_sandbox("trailrig.yaml", train=False)
 ```
 
 `TrailRig 0.5` 只承诺 `trailrig.api` 中的契约；其他模块仍属于内部实现，可能在
@@ -105,7 +136,6 @@ report = inspect(result["run_dir"])
 
 ## 当前边界
 
-- 自定义 Python reward 插件、统一 local/sandbox runtime 与训练后端插件属于
-  0.6 范围。
+- 自定义 Python reward 插件与训练后端插件属于 0.6 范围。
 - CLI Harness 必须自行通过 ModelGateway 发起模型请求。
 - `trailrig dev` 默认只运行一个任务，使用 `--max-tasks` 可扩大本次验证范围。

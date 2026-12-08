@@ -31,6 +31,7 @@ class DeveloperConfig:
     harness: HarnessSpec
     reward: dict[str, Any]
     training: dict[str, Any]
+    runtime: dict[str, Any]
     tracking: dict[str, Any] | None
     max_tasks: int | None
     run_name: str | None
@@ -101,6 +102,16 @@ class DeveloperConfig:
             "training",
             default={"algorithm": "grpo", "optimizer": "dry_run"},
         )
+        runtime = _mapping(
+            payload,
+            "runtime",
+            default={
+                "mode": "sandbox",
+                "workers": 1,
+                "capacity": 1,
+                "timeout_seconds": 900,
+            },
+        )
         tracking_raw = payload.get("tracking")
         if tracking_raw is not None and not isinstance(tracking_raw, dict):
             raise ConfigurationError("tracking must be a table when present")
@@ -126,6 +137,7 @@ class DeveloperConfig:
             harness=harness,
             reward=dict(reward),
             training=dict(training),
+            runtime=dict(runtime),
             tracking=dict(tracking_raw) if tracking_raw is not None else None,
             max_tasks=max_tasks_raw,
             run_name=run_name,
@@ -146,6 +158,15 @@ class DeveloperConfig:
             raise ConfigurationError("harness.network must be host, none, or bridge")
         if self.backend.get("kind") not in ("scripted_counter", "pytrio"):
             raise ConfigurationError("backend.kind must be mock, scripted_counter, or pytrio")
+        if self.runtime.get("mode") not in ("local", "sandbox"):
+            raise ConfigurationError("runtime.mode must be local or sandbox")
+        for key in ("workers", "capacity"):
+            value = self.runtime.get(key, 1)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ConfigurationError(f"runtime.{key} must be a positive integer")
+        timeout = self.runtime.get("timeout_seconds", 900)
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+            raise ConfigurationError("runtime.timeout_seconds must be positive")
 
     def to_external(self) -> ExternalConfig:
         return ExternalConfig(

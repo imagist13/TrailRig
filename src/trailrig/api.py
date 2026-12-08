@@ -11,6 +11,7 @@ from trailrig.developer.service import (
     doctor_payload,
     init_project,
     inspect_run_data,
+    run_application,
     run_development,
 )
 from trailrig.external.contracts import HarnessRun as RunResult
@@ -58,6 +59,24 @@ def inspect(run_dir: str | Path) -> dict[str, object]:
     return inspect_run_data(run_dir)
 
 
+def run_sandbox(
+    config_path: str | Path = "trailrig.yaml",
+    *,
+    train: bool = False,
+    task_id: str | None = None,
+    max_tasks: int | None = None,
+    steps: int = 1,
+) -> dict[str, object]:
+    """Run through the configured Go sandbox, optionally with training."""
+    return run_application(
+        config_path,
+        train=train,
+        task_id=task_id,
+        max_tasks=max_tasks,
+        steps=steps,
+    )
+
+
 __all__ = [
     "API_VERSION",
     "DeveloperConfig",
@@ -70,4 +89,5 @@ __all__ = [
     "inspect",
     "load_config",
     "run",
+    "run_sandbox",
 ]

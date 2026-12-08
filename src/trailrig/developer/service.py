@@ -6,6 +6,7 @@ import json
 import platform
 import shutil
 import sys
+import tempfile
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -115,6 +116,18 @@ def doctor_payload(config_path: str | Path | None = None) -> dict[str, Any]:
                 backend_kind in ("scripted_counter", "pytrio"),
                 backend_kind,
             )
+            runtime_mode = str(config.runtime.get("mode", "sandbox"))
+            sandbox_ready = platform.system() == "Linux"
+            add(
+                "runtime",
+                sandbox_ready or runtime_mode == "local",
+                (
+                    f"mode={runtime_mode}; sandbox ready"
+                    if sandbox_ready
+                    else f"mode={runtime_mode}; sandbox unavailable, `dev` remains available"
+                ),
+                required=False,
+            )
     elif config_path is not None:
         add("config", False, f"configuration does not exist: {selected.resolve()}")
     else:
@@ -215,6 +228,89 @@ def run_development(
     }
     store.write_json("developer/summary.json", payload)
     return payload
+
+
+def run_application(
+    config_path: str | Path = DEFAULT_CONFIG_NAME,
+    *,
+    train: bool,
+    task_id: str | None = None,
+    max_tasks: int | None = None,
+    steps: int = 1,
+    save_every: int | None = None,
+    seed: int | None = None,
+    runtime_mode: str | None = None,
+    workers: int | None = None,
+    capacity: int | None = None,
+) -> dict[str, Any]:
+    """Run a developer project on the real local or Go-backed TrailRig path."""
+    developer = DeveloperConfig.load(Path(config_path))
+    mode = runtime_mode or str(developer.runtime.get("mode", "sandbox"))
+    if mode not in ("local", "sandbox"):
+        raise ConfigurationError("runtime mode must be local or sandbox")
+    if mode == "local":
+        if train:
+            raise ConfigurationError(
+                "training requires runtime.mode=sandbox; use `trailrig dev` "
+                "for local interface checks"
+            )
+        return run_development(
+            developer.source_path,
+            task_id=task_id,
+            max_tasks=max_tasks,
+        )
+    if sys.platform != "linux":
+        raise ConfigurationError(
+            "runtime.mode=sandbox requires Linux; use `trailrig dev` locally "
+            "or run this command from Linux/WSL"
+        )
+
+    from trailrig.control.go_distributed import run_go_distributed
+
+    external = developer.to_external()
+    runtime = developer.runtime
+    with tempfile.TemporaryDirectory(prefix="trailrig-developer-") as directory:
+        effective = Path(directory) / "trailrig.json"
+        effective.write_text(
+            json.dumps(external.to_dict(), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        return run_go_distributed(
+            config_path=effective,
+            workers=workers or int(runtime.get("workers", 1)),
+            max_tasks=max_tasks,
+            train=train,
+            task_id=task_id,
+            steps=steps,
+            save_every=save_every,
+            seed=seed,
+            capacity=capacity or int(runtime.get("capacity", 1)),
+            go_dir=_runtime_path(developer.project_root, runtime.get("go_dir")),
+            bin_dir=_runtime_path(developer.project_root, runtime.get("bin_dir")),
+            control_binary=(
+                str(_runtime_path(developer.project_root, runtime["control_binary"]))
+                if runtime.get("control_binary")
+                else None
+            ),
+            worker_binary=(
+                str(_runtime_path(developer.project_root, runtime["worker_binary"]))
+                if runtime.get("worker_binary")
+                else None
+            ),
+            state_dir=_runtime_path(developer.project_root, runtime.get("state_dir")),
+            cgroup_root=(str(runtime["cgroup_root"]) if runtime.get("cgroup_root") else None),
+            userns=bool(runtime.get("userns", False)),
+            timeout_seconds=float(runtime.get("timeout_seconds", 900)),
+        )
+
+
+def _runtime_path(project_root: Path, value: object) -> Path | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigurationError("runtime paths must be non-empty strings")
+    path = Path(value).expanduser()
+    return path.resolve() if path.is_absolute() else (project_root / path).resolve()
 
 
 def inspect_run_data(run_dir: str | Path) -> dict[str, object]:
