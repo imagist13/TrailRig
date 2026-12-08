@@ -1,0 +1,111 @@
+# TrailRig 开发者指南
+
+> 版本：v0.5 Developer Preview
+
+TrailRig 0.5 提供一条不依赖 PyTRIO、Go 或 Linux 的本地开发路径。它用于接入
+自己的 CLI Agent、验证任务与奖励，并生成可检查的轨迹。
+
+## 快速开始
+
+```bash
+pip install trailrig
+trailrig doctor
+trailrig init my-agent
+cd my-agent
+trailrig dev
+trailrig inspect runs/<run-id>
+```
+
+首次生成的项目包含：
+
+```text
+my-agent/
+├── trailrig.yaml
+├── harness.py
+├── tasks/counter.json
+├── runs/
+└── README.md
+```
+
+`trailrig.yaml` 是开发者配置入口。YAML 中的相对路径以该文件所在目录为根。
+
+```yaml
+schema_version: 1
+name: my-agent
+task_file: tasks/counter.json
+output_dir: runs
+group_size: 1
+
+backend:
+  kind: mock
+  model: mock-counter-v1
+
+harness:
+  name: counter
+  command:
+    - "{python}"
+    - "{project_root}/harness.py"
+  result_file: trailrig_result.json
+  timeout_seconds: 60
+  network: host
+  env:
+    TRAILRIG_MAX_TURNS: "4"
+
+reward:
+  kind: counter
+
+training:
+  algorithm: grpo
+  optimizer: dry_run
+```
+
+`{python}` 会替换为运行 TrailRig 的 Python 解释器，`{project_root}` 会替换为
+`trailrig.yaml` 所在目录。
+
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `trailrig version` | 输出版本 |
+| `trailrig doctor` | 检查 Python、模板、可选依赖和项目配置 |
+| `trailrig init <dir>` | 从 wheel 内置模板创建项目 |
+| `trailrig dev` | 使用本地进程运行一个任务 |
+| `trailrig inspect <run>` | 查看任务、奖励、调用次数和失败项 |
+
+`doctor` 中 PyTRIO、Go 和 Linux 沙箱是可选项。缺少它们不会阻止 `trailrig dev`。
+
+## Harness 契约
+
+Harness 从环境变量读取任务和运行信息，并把结果写入
+`TRAILRIG_RESULT_FILE`：
+
+- `TRAILRIG_TASK_JSON`
+- `TRAILRIG_TASK_INSTRUCTION`
+- `TRAILRIG_RESULT_FILE`
+- `TRAILRIG_WORKSPACE`
+- `TRAILRIG_MODEL`
+- `OPENAI_BASE_URL` / `OPENAI_API_KEY`
+- `ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY`
+
+本地模式是进程隔离，不是安全沙箱。不受信任代码必须使用 Linux Go Runtime。
+
+## Python API
+
+稳定入口位于 `trailrig.api`：
+
+```python
+from trailrig.api import DeveloperConfig, Reward, RunResult, inspect, run
+
+result = run("trailrig.yaml")
+report = inspect(result["run_dir"])
+```
+
+`TrailRig 0.5` 只承诺 `trailrig.api` 中的契约；其他模块仍属于内部实现，可能在
+0.6 调整。
+
+## 当前边界
+
+- 自定义 Python reward 插件、统一 local/sandbox runtime 与训练后端插件属于
+  0.6 范围。
+- CLI Harness 必须自行通过 ModelGateway 发起模型请求。
+- `trailrig dev` 默认只运行一个任务，使用 `--max-tasks` 可扩大本次验证范围。

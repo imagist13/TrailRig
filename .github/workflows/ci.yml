@@ -20,6 +20,27 @@ jobs:
       - run: ruff format --check .
       - run: python -m pytest
 
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip wheel . --no-deps -w dist
+      - run: python -m venv /tmp/trailrig-wheel
+      - run: /tmp/trailrig-wheel/bin/pip install dist/*.whl
+      - name: Verify installed developer journey
+        run: |
+          /tmp/trailrig-wheel/bin/trailrig --version
+          /tmp/trailrig-wheel/bin/trailrig init /tmp/trailrig-smoke
+          cd /tmp/trailrig-smoke
+          /tmp/trailrig-wheel/bin/trailrig doctor --config trailrig.yaml
+          /tmp/trailrig-wheel/bin/trailrig dev > dev-result.json
+          RUN_DIR=$(/tmp/trailrig-wheel/bin/python -c \
+            "import json; print(json.load(open('dev-result.json'))['run_dir'])")
+          /tmp/trailrig-wheel/bin/trailrig inspect "$RUN_DIR"
+
   go:
     runs-on: ubuntu-latest
     steps:

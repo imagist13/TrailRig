@@ -1,0 +1,15 @@
+{
+  "tasks": [
+    {
+      "id": "counter-001",
+      "instruction": "Start at 1. Add 4. Use the tools, then submit the final total.",
+      "payload": {
+        "start": 1,
+        "delta": 4
+      },
+      "metadata": {
+        "split": "train"
+      }
+    }
+  ]
+}

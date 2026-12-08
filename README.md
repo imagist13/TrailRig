@@ -10,7 +10,7 @@ TrailRig 不在 Agent 内部加钩子。Pi、Claude Code、Codex 或任意支持
 协议的 Harness 原样运行；TrailRig 记录真实模型调用、工具结果与奖励，再把这些
 轨迹交给 GRPO 和 PyTRIO 训练。
 
-`v0.4.4` · Python `>=3.11` · MIT
+`v0.5.0` · Python `>=3.11` · MIT
 
 ![TrailRig 训练闭环](docs/assets/trailrig-overview.svg)
 
@@ -27,13 +27,21 @@ TrailRig 不在 Agent 内部加钩子。Pi、Claude Code、Codex 或任意支持
 
 ## 快速开始
 
-安装核心依赖：
+安装 TrailRig，并在无 PyTRIO、无 Go、无 Linux 沙箱的环境中完成首次运行：
 
 ```powershell
-python -m pip install -e ".[dev]"
+python -m pip install -e .
+trailrig doctor
+trailrig init my-agent
+cd my-agent
+trailrig dev
+trailrig inspect runs/<run-id>
 ```
 
-不需要模型即可验证完整本地链路：
+生成的 `trailrig.yaml`、`harness.py` 和任务文件都是普通项目文件。替换
+`harness.py` 即可接入自己的 CLI Agent；本地模式是进程隔离，不是安全沙箱。
+
+仓库维护者验证完整本地闭环：
 
 ```powershell
 python -m trailrig eval --config configs/mini_tool.json
@@ -106,6 +114,7 @@ docs/            技术文档、实验记录和开发计划
 
 | 文档 | 内容 |
 |---|---|
+| [开发者指南](docs/developer-guide.md) | YAML 配置、`init/dev/inspect` 与公开 API |
 | [技术指南](docs/technical-guide.md) | 架构、契约、配置、CLI、产物和开发流程 |
 | [架构说明](docs/architecture.md) | Agent loop、轨迹与训练设计 |
 | [协议接入](docs/protocols.md) | Chat / Anthropic Messages / Responses |

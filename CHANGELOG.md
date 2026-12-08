@@ -1,0 +1,18 @@
+# Changelog
+
+## 0.5.0 - Developer Preview
+
+- Add the stable `trailrig.api` facade for tasks, rewards, backends, runs, and inspection.
+- Add YAML project configuration through `trailrig.yaml`.
+- Add packaged developer templates and the `trailrig init` project generator.
+- Add `trailrig doctor`, `trailrig dev`, `trailrig inspect`, and `trailrig version`.
+- Add a local mock-model path that requires neither PyTRIO, Go, nor the Linux sandbox.
+- Ship developer templates in wheels and add an installed-wheel CI journey.
+
+## 0.4.4
+
+- Store canonical harness trajectories with compact prompt-token deltas.
+- Replace duplicated per-run JSON artifacts with a lightweight run index.
+- Clean episode temporary directories after Go worker completion.
+- Run Python workers at their configured capacity.
+- Record prompt-prefix fallback reasons and fix terminal SSE ping ordering.

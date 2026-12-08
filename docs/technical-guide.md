@@ -153,6 +153,11 @@ recipe 只负责 CLI 定位、只读工具链挂载、环境变量与按 session
 
 | 命令 | 作用 |
 |---|---|
+| `version` | 输出版本 |
+| `doctor` | 检查本地开发环境 |
+| `init` | 创建含 YAML 配置的开发者项目 |
+| `dev` | 无 PyTRIO/Go 的本地接口验证 |
+| `inspect` | 查看保存的运行摘要与失败项 |
 | `eval` / `train` | 本地闭环采集 / dry-run 批次验证 |
 | `replay` | 回放 episode |
 | `pytrio-doctor` / `pytrio-smoke` | PyTRIO 连接与最小推理 |

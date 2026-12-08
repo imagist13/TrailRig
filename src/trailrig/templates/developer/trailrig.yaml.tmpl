@@ -1,0 +1,27 @@
+schema_version: 1
+name: __PROJECT_NAME__
+task_file: tasks/counter.json
+output_dir: runs
+group_size: 1
+
+backend:
+  kind: mock
+  model: mock-counter-v1
+
+harness:
+  name: counter
+  command:
+    - "{python}"
+    - "{project_root}/harness.py"
+  result_file: trailrig_result.json
+  timeout_seconds: 60
+  network: host
+  env:
+    TRAILRIG_MAX_TURNS: "4"
+
+reward:
+  kind: counter
+
+training:
+  algorithm: grpo
+  optimizer: dry_run

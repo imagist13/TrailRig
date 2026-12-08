@@ -42,6 +42,61 @@ from trailrig.tracking.factory import prefixed
 from trailrig.trainers.grpo import DryRunOptimizer, GRPOTrainer, TrainingBatch
 
 
+def command_version(args: argparse.Namespace) -> int:
+    del args
+    print(__version__)
+    return 0
+
+
+def command_init(args: argparse.Namespace) -> int:
+    from trailrig.developer.service import init_project
+
+    path = init_project(args.directory, name=args.name)
+    print(
+        json.dumps(
+            {
+                "project_dir": str(path),
+                "config": str(path / "trailrig.yaml"),
+                "next": f"cd {path} && trailrig dev",
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def command_doctor(args: argparse.Namespace) -> int:
+    from trailrig.developer.service import doctor_payload, format_doctor
+
+    payload = doctor_payload(args.config)
+    print(json.dumps(payload, indent=2) if args.json else format_doctor(payload))
+    return 0 if payload["ok"] else 1
+
+
+def command_dev(args: argparse.Namespace) -> int:
+    from trailrig.developer.service import run_development
+
+    payload = run_development(
+        Path(args.config),
+        task_id=args.task_id,
+        max_tasks=args.max_tasks,
+    )
+    print(json.dumps(to_jsonable(payload), ensure_ascii=False, indent=2))
+    return 0
+
+
+def command_inspect(args: argparse.Namespace) -> int:
+    from trailrig.developer.service import format_inspection, inspect_run_data
+
+    payload = inspect_run_data(Path(args.run_dir))
+    print(
+        json.dumps(to_jsonable(payload), ensure_ascii=False, indent=2)
+        if args.json
+        else format_inspection(payload)
+    )
+    return 0
+
+
 def build_engine(config: TrailRigConfig) -> tuple[RolloutEngine, Sequence]:
     actor_kind = config.actor.get("kind")
     if actor_kind != "scripted_counter":
@@ -765,7 +820,44 @@ def build_parser() -> argparse.ArgumentParser:
         prog="trailrig",
         description="Harness-first reinforcement learning for LLM agents.",
     )
+    parser.add_argument("--version", action="version", version=__version__)
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    version_parser = subparsers.add_parser("version", help="print the TrailRig version")
+    version_parser.set_defaults(handler=command_version)
+
+    init_parser = subparsers.add_parser(
+        "init",
+        help="create a self-contained developer project",
+    )
+    init_parser.add_argument("directory")
+    init_parser.add_argument("--name", help="project name (default: directory name)")
+    init_parser.set_defaults(handler=command_init)
+
+    doctor_parser = subparsers.add_parser(
+        "doctor",
+        help="check core, optional, and project configuration",
+    )
+    doctor_parser.add_argument("--config", help="validate a trailrig.yaml file")
+    doctor_parser.add_argument("--json", action="store_true")
+    doctor_parser.set_defaults(handler=command_doctor)
+
+    dev_parser = subparsers.add_parser(
+        "dev",
+        help="run a developer project without PyTRIO or the Go runtime",
+    )
+    dev_parser.add_argument("--config", default="trailrig.yaml")
+    dev_parser.add_argument("--task-id")
+    dev_parser.add_argument("--max-tasks", type=int)
+    dev_parser.set_defaults(handler=command_dev)
+
+    inspect_parser = subparsers.add_parser(
+        "inspect",
+        help="inspect a saved developer or experiment run",
+    )
+    inspect_parser.add_argument("run_dir")
+    inspect_parser.add_argument("--json", action="store_true")
+    inspect_parser.set_defaults(handler=command_inspect)
 
     eval_parser = subparsers.add_parser("eval", help="collect and score rollouts")
     eval_parser.add_argument("--config", default="configs/mini_tool.json")

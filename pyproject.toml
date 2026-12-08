@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trailrig"
-version = "0.4.4"
+version = "0.5.0"
 description = "A harness-first reinforcement learning framework for LLM agents."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -15,6 +15,9 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+  "PyYAML>=6.0",
 ]
 
 [project.scripts]
@@ -39,6 +42,14 @@ tracking = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+trailrig = [
+  "templates/developer/*.md.tmpl",
+  "templates/developer/*.py.tmpl",
+  "templates/developer/*.yaml.tmpl",
+  "templates/developer/tasks/*.json",
+]
 
 [tool.pytest.ini_options]
 addopts = "-q"
