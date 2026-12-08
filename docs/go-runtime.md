@@ -484,6 +484,7 @@ claim episode（静态分片）
   → POST agent /v1/sessions        # 获得 LaunchPlan
   → 准备 workspace、fixture、注入文件
   → runtime.Run(spec)
+  → 删除 episode 私有 tmp（node/cache 等运行期文件）
   → 读取 workspace/<result_file>
   → POST agent /v1/sessions/{id}/finish   # HarnessRun + reward + run.json
   → complete episode（控制面只存 reward/result_path/error）
@@ -560,12 +561,13 @@ Docker 或镜像。
 
 1. `<run>/go-distributed/summary.json` 中每个 episode 的 `shard_index` 与
    `fnv1a(task_id) % shard_count` 一致，且同一 task 的所有 sample 同片。
-2. `<run>/go-distributed/harness_runs/` 下的 `run.json` 能被
-   `HarnessRun.from_dict` 读回；基础设施失败仍是 `-1.0` 且不进入训练。
+2. `<run>/go-distributed/harness_runs.jsonl` 能被 `HarnessRun.from_dict`
+   无损读回，`harness_runs/index.json` 提供轻量查找记录；基础设施失败仍是
+   `-1.0` 且不进入训练。
 3. 开启训练时 `training/batch.json` 记录 `dropped_out_of_vocab_runs` 与
-   `sequence_modes`，summary 写出 checkpoint 路径。
+   `sequence_modes`、`sequence_fallback_reasons`，summary 写出 checkpoint 路径。
 4. 无 Docker CLI/daemon 参与；worker 日志在
-   `<run>/go-distributed/workers/<shard>/`。
+   `<run>/go-distributed/workers/<shard>/`，episode 完成后私有 `tmp/` 不再残留。
 
 Windows 上只能构建 Go 二进制，运行时会在 `runtime.New` 处返回 unsupported；
 端到端命令必须在 Linux（或 WSL2）执行。

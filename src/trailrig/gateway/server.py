@@ -288,6 +288,8 @@ class _GatewayHandler(BaseHTTPRequestHandler):
         def keep_alive() -> None:
             while not stop.wait(_STREAM_PING_SECONDS):
                 with lock:
+                    if stop.is_set():
+                        return
                     try:
                         self.wfile.write(adapter.PING)
                     except OSError:
@@ -297,9 +299,11 @@ class _GatewayHandler(BaseHTTPRequestHandler):
         pinger.start()
         try:
             response, request_id = self._complete(request, session_id)
-            events = adapter.stream_events(request_id, request, response)
-            with lock:
-                for event, payload in events:
+            events = tuple(adapter.stream_events(request_id, request, response))
+            for index, (event, payload) in enumerate(events):
+                if index == len(events) - 1:
+                    stop.set()
+                with lock:
                     self.wfile.write(sse_frame(event, payload))
         except Exception as exc:
             traceback.print_exc()

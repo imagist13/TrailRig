@@ -35,6 +35,13 @@ func writeResultSandbox(t *testing.T, exitCode int) fakeSandbox {
 		if _, err := os.Stat(filepath.Join(spec.Workspace, "input.txt")); err != nil {
 			t.Errorf("workspace file was not prepared: %v", err)
 		}
+		tempDir := filepath.Join(filepath.Dir(spec.Workspace), "tmp", "node-compile-cache")
+		if err := os.MkdirAll(tempDir, 0o755); err != nil {
+			return runtime.Result{}, err
+		}
+		if err := os.WriteFile(filepath.Join(tempDir, "cache"), []byte("temporary"), 0o644); err != nil {
+			return runtime.Result{}, err
+		}
 		err := os.WriteFile(
 			filepath.Join(spec.Workspace, "result.json"),
 			[]byte(`{"passed": true}`),
@@ -165,6 +172,9 @@ func TestExecutorProcessCompletesEpisode(t *testing.T) {
 	}
 	if string(stdout) != "harness output" {
 		t.Errorf("stdout log = %q", stdout)
+	}
+	if _, err := os.Stat(filepath.Join(outputDir, "experiment-1", "episode-1", "tmp")); !os.IsNotExist(err) {
+		t.Errorf("episode temporary directory was not removed: %v", err)
 	}
 }
 

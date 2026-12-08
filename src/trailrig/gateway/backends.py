@@ -313,24 +313,34 @@ class PyTriOSamplingBackend:
         request: ChatCompletionRequest,
         *,
         memos: Sequence[PromptMemo] = (),
-    ) -> tuple[tuple[int, ...], bool | None]:
+    ) -> tuple[tuple[int, ...], bool | None, str | None]:
         """Render the prompt, replaying sampled turns when it keeps the prefix.
 
         Returns the token IDs plus whether the previous turn's prompt and
         response are a strict token prefix of the result (``None`` on the first
-        turn, where there is nothing to preserve).
+        turn, where there is nothing to preserve), and a fallback reason when
+        the rendered request cannot continue the previous token chain.
         """
         messages = normalize_messages_for_qwen(request.messages)
         if memos:
             substituted = _substitute_memos(messages, memos)
-            if substituted is not None:
-                candidate = self._apply_chat_template(substituted, request)
-                previous = memos[-1]
-                expected = previous.prompt_token_ids + previous.response_token_ids
-                if _is_token_prefix(expected, candidate):
-                    return candidate, True
-            return self._apply_chat_template(messages, request), False
-        return self._apply_chat_template(messages, request), None
+            if substituted is None:
+                return (
+                    self._apply_chat_template(messages, request),
+                    False,
+                    "missing_assistant_echo",
+                )
+            candidate = self._apply_chat_template(substituted, request)
+            previous = memos[-1]
+            expected = previous.prompt_token_ids + previous.response_token_ids
+            if _is_token_prefix(expected, candidate):
+                return candidate, True, None
+            return (
+                self._apply_chat_template(messages, request),
+                False,
+                "rendered_prefix_mismatch",
+            )
+        return self._apply_chat_template(messages, request), None, None
 
     def _apply_chat_template(
         self,
@@ -390,7 +400,10 @@ class PyTriOSamplingBackend:
             raise ConfigurationError("PyTRIO SDK is not configured")
         with self._memo_lock:
             memos = tuple(self._memos.get(session_id, ()))
-        prompt_token_ids, prefix_preserved = self._render_prompt(request, memos=memos)
+        prompt_token_ids, prefix_preserved, prefix_fallback = self._render_prompt(
+            request,
+            memos=memos,
+        )
         params = request.sampling
         sampling_params = sdk.SamplingParams(
             max_tokens=params.max_tokens,
@@ -426,6 +439,9 @@ class PyTriOSamplingBackend:
         }
         if prefix_preserved is not None:
             usage["prompt_prefix_preserved"] = prefix_preserved
+            usage["prompt_prefix_mode"] = "preserved" if prefix_preserved else "fallback"
+        if prefix_fallback is not None:
+            usage["prompt_prefix_fallback"] = prefix_fallback
         completion = Completion(
             text=raw_text,
             prompt_token_ids=prompt_token_ids,

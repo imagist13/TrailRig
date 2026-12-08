@@ -58,14 +58,16 @@ class HarnessGRPOTrainer:
 
         examples: list[TokenTrainingExample] = []
         sequence_modes: dict[str, int] = defaultdict(int)
+        fallback_reasons: dict[str, int] = defaultdict(int)
         for run in eligible:
             advantage = advantages_by_run[run.id]
-            continuous = self._continuous_example(run, advantage)
+            continuous, fallback_reason = self._continuous_example(run, advantage)
             if continuous is not None:
                 examples.append(continuous)
                 sequence_modes["continuous_episode"] += 1
                 continue
             sequence_modes["per_model_call"] += 1
+            fallback_reasons[fallback_reason or "unknown"] += 1
             for exchange in run.exchanges:
                 completion = exchange.response.completion
                 response_ids = completion.response_token_ids
@@ -108,6 +110,7 @@ class HarnessGRPOTrainer:
                 "excluded_runs": len(rollout.runs) - len(eligible) - out_of_vocab,
                 "dropped_out_of_vocab_runs": out_of_vocab,
                 "sequence_modes": dict(sequence_modes),
+                "sequence_fallback_reasons": dict(fallback_reasons),
             },
         )
 
@@ -131,7 +134,7 @@ class HarnessGRPOTrainer:
     def _continuous_example(
         run: object,
         advantage: float,
-    ) -> TokenTrainingExample | None:
+    ) -> tuple[TokenTrainingExample | None, str | None]:
         full_tokens: list[int] = []
         old_logprobs: list[float] = []
         loss_mask: list[int] = []
@@ -140,37 +143,41 @@ class HarnessGRPOTrainer:
             prompt_ids = list(completion.prompt_token_ids)
             response_ids = list(completion.response_token_ids)
             if not prompt_ids or not response_ids:
-                return None
+                return None, "empty_prompt_or_response"
             if not full_tokens:
                 prompt_delta = prompt_ids
             elif prompt_ids[: len(full_tokens)] == full_tokens:
                 prompt_delta = prompt_ids[len(full_tokens) :]
             else:
-                return None
+                configured = completion.usage.get("prompt_prefix_fallback")
+                return None, str(configured or "prompt_prefix_mismatch")
             full_tokens.extend(prompt_delta)
             old_logprobs.extend([0.0] * len(prompt_delta))
             loss_mask.extend([0] * len(prompt_delta))
             if len(completion.response_logprobs) != len(response_ids):
-                return None
+                return None, "missing_response_logprobs"
             full_tokens.extend(response_ids)
             old_logprobs.extend(completion.response_logprobs)
             loss_mask.extend([1] * len(response_ids))
         if not full_tokens or not any(loss_mask):
-            return None
-        return TokenTrainingExample(
-            group_id=run.group_id,
-            episode_id=run.id,
-            turn_index=0,
-            sequence_ids=tuple(full_tokens),
-            old_logprobs=tuple(old_logprobs),
-            loss_mask=tuple(loss_mask),
-            advantage=advantage,
-            reward=run.total_reward,
-            metadata={
-                "task_id": run.task.id,
-                "harness": run.harness_name,
-                "success": run.success,
-                "sequence_mode": "continuous_episode",
-                "model_calls": len(run.exchanges),
-            },
+            return None, "no_trainable_tokens"
+        return (
+            TokenTrainingExample(
+                group_id=run.group_id,
+                episode_id=run.id,
+                turn_index=0,
+                sequence_ids=tuple(full_tokens),
+                old_logprobs=tuple(old_logprobs),
+                loss_mask=tuple(loss_mask),
+                advantage=advantage,
+                reward=run.total_reward,
+                metadata={
+                    "task_id": run.task.id,
+                    "harness": run.harness_name,
+                    "success": run.success,
+                    "sequence_mode": "continuous_episode",
+                    "model_calls": len(run.exchanges),
+                },
+            ),
+            None,
         )

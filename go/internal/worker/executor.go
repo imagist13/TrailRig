@@ -68,6 +68,7 @@ func (e *Executor) Process(
 		safeToken(episode.ExperimentID),
 		safeToken(episode.EpisodeID),
 	)
+	defer e.cleanupTemporary(episodeDir)
 	workspace := filepath.Join(episodeDir, "workspace")
 	if err := os.MkdirAll(workspace, 0o755); err != nil {
 		return e.fail(episode, fmt.Errorf("create workspace: %w", err))
@@ -240,6 +241,14 @@ func (e *Executor) writeLogs(episodeDir, stdout, stderr string) {
 	}
 	if data := truncate(stderr, maxStdoutLogSize); data != "" {
 		_ = os.WriteFile(filepath.Join(episodeDir, "stderr.log"), []byte(data), 0o644)
+	}
+}
+
+func (e *Executor) cleanupTemporary(episodeDir string) {
+	tempDir := filepath.Join(episodeDir, "tmp")
+	if err := os.RemoveAll(tempDir); err != nil && !errors.Is(err, os.ErrNotExist) {
+		e.logger.Warn("failed to remove episode temporary directory",
+			"directory", tempDir, "error", err)
 	}
 }
 

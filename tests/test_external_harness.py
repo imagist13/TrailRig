@@ -91,6 +91,7 @@ def test_external_trainer_uses_only_eligible_runs(tmp_path) -> None:
     assert prepared.metadata["eligible_runs"] == 2
     assert prepared.metadata["excluded_runs"] == 1
     assert prepared.metadata["sequence_modes"] == {"per_model_call": 2}
+    assert prepared.metadata["sequence_fallback_reasons"] == {"prompt_prefix_mismatch": 2}
     assert len(prepared.examples) == 4
     assert {round(example.advantage, 4) for example in prepared.examples} == {
         -1.0,
@@ -131,9 +132,10 @@ def test_external_trainer_merges_prefix_extended_model_calls() -> None:
         harness_name="fake",
     )
 
-    example = HarnessGRPOTrainer._continuous_example(run, advantage=1.5)
+    example, fallback = HarnessGRPOTrainer._continuous_example(run, advantage=1.5)
 
     assert example is not None
+    assert fallback is None
     assert example.sequence_ids == (1, 2, 10, 11, 20, 21, 30, 31)
     assert example.old_logprobs == (0.0, 0.0, -0.1, -0.2, 0.0, 0.0, -0.3, -0.4)
     assert example.loss_mask == (0, 0, 1, 1, 0, 0, 1, 1)

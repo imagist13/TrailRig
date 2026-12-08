@@ -179,6 +179,7 @@ def test_memo_replays_sampled_turns_and_preserves_the_token_prefix() -> None:
     previous = first.completion.prompt_token_ids + first.completion.response_token_ids
     assert second.completion.prompt_token_ids[: len(previous)] == previous
     assert second.completion.usage["prompt_prefix_preserved"] is True
+    assert second.completion.usage["prompt_prefix_mode"] == "preserved"
 
     previous = second.completion.prompt_token_ids + second.completion.response_token_ids
     assert third.completion.prompt_token_ids[: len(previous)] == previous
@@ -214,6 +215,8 @@ def test_memo_reports_a_broken_chain_instead_of_hiding_it() -> None:
     )
 
     assert follow_up.completion.usage["prompt_prefix_preserved"] is False
+    assert follow_up.completion.usage["prompt_prefix_mode"] == "fallback"
+    assert follow_up.completion.usage["prompt_prefix_fallback"] == "missing_assistant_echo"
 
 
 class _EchoBackend:

@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException
 
+from trailrig import __version__
 from trailrig.control.models import (
     EpisodeCompletion,
     ExperimentSubmission,
@@ -21,7 +22,7 @@ from trailrig.control.store import EpisodeStore
 def create_app(store_path: str | Path | None = None) -> FastAPI:
     path = Path(store_path or os.getenv("TRAILRIG_STORE", "runs/control.sqlite3")).resolve()
     store = EpisodeStore(path)
-    app = FastAPI(title="TrailRig Control Plane", version="0.4.3")
+    app = FastAPI(title="TrailRig Control Plane", version=__version__)
     app.state.store = store
 
     @app.get("/health")

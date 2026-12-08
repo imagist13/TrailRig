@@ -171,12 +171,17 @@ runs/<run-id>/
 ├── metrics.jsonl
 ├── swanlog/
 ├── harness_runs.jsonl
-├── harness_runs/<id>.json
+├── harness_runs/index.json
 ├── training/
 ├── steps/
 ├── workers/
 └── summary.json
 ```
+
+`harness_runs.jsonl` 是完整轨迹的唯一权威副本；prompt token ids 以相邻请求的
+公共前缀 + suffix 增量编码，读取时由 `HarnessRun.from_dict` 无损还原。
+`harness_runs/index.json` 只保存 run id、任务、奖励、调用数和错误等轻量索引，
+不再重复写逐条完整 JSON。
 
 `metrics.jsonl` 是始终写入的权威指标来源。SwanLab 可配置 `local`、`offline`、
 `online` 或 `disabled`；云端图表设置见 [swanlab.md](swanlab.md)。

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from trailrig.contracts import Episode, to_jsonable
+from trailrig.external.contracts import RUN_INDEX_FORMAT
 from trailrig.rollouts.engine import RolloutBatch
 
 
@@ -57,9 +58,15 @@ class RunStore:
         runs = batch.runs
         summary = batch.summary
         base = f"{prefix.rstrip('/')}/" if prefix else ""
-        self.append_jsonl(f"{base}harness_runs.jsonl", (run.to_dict() for run in runs))
-        for run in runs:
-            self.write_json(f"{base}harness_runs/{run.id}.json", run.to_dict())
+        self.append_jsonl(f"{base}harness_runs.jsonl", (run.to_compact_dict() for run in runs))
+        self.write_json(
+            f"{base}harness_runs/index.json",
+            {
+                "format": RUN_INDEX_FORMAT,
+                "canonical": f"{base}harness_runs.jsonl",
+                "runs": [run.to_index_dict() for run in runs],
+            },
+        )
         self.write_json(f"{base}summary.json", summary)
 
     def write_config(self, config: Mapping[str, Any]) -> Path:

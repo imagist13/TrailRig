@@ -11,6 +11,59 @@ from trailrig.errors import ConfigurationError
 from trailrig.gateway.contracts import GatewayExchange
 
 MAX_TURNS_ENV = "TRAILRIG_MAX_TURNS"
+RUN_STORAGE_FORMAT = "trailrig-run-compact-v1"
+RUN_INDEX_FORMAT = "trailrig-run-index-v1"
+
+
+def _common_prefix_length(left: Sequence[int], right: Sequence[int]) -> int:
+    length = min(len(left), len(right))
+    for index in range(length):
+        if left[index] != right[index]:
+            return index
+    return length
+
+
+def _expand_compact_run(payload: Mapping[str, object]) -> Mapping[str, object]:
+    """Restore full prompt token arrays from the delta-encoded storage form."""
+    if payload.get("format") != RUN_STORAGE_FORMAT:
+        return payload
+    raw_exchanges = payload.get("exchanges", [])
+    if not isinstance(raw_exchanges, list):
+        raise ValueError("compact run exchanges must be a list")
+    expanded: list[dict[str, object]] = []
+    previous_prompt: tuple[int, ...] = ()
+    for raw_exchange in raw_exchanges:
+        if not isinstance(raw_exchange, Mapping):
+            raise ValueError("compact run exchange must be an object")
+        exchange = dict(raw_exchange)
+        raw_response = exchange.get("response")
+        if not isinstance(raw_response, Mapping):
+            raise ValueError("compact exchange response must be an object")
+        response = dict(raw_response)
+        raw_completion = response.get("completion")
+        if not isinstance(raw_completion, Mapping):
+            raise ValueError("compact exchange completion must be an object")
+        completion = dict(raw_completion)
+        if "prompt_token_suffix" in completion:
+            common = completion.pop("prompt_common_prefix", 0)
+            suffix = completion.pop("prompt_token_suffix")
+            if (
+                isinstance(common, bool)
+                or not isinstance(common, int)
+                or common < 0
+                or common > len(previous_prompt)
+                or not isinstance(suffix, list)
+            ):
+                raise ValueError("invalid compact prompt delta")
+            prompt = previous_prompt[:common] + tuple(int(token) for token in suffix)
+            completion["prompt_token_ids"] = list(prompt)
+            previous_prompt = prompt
+        response["completion"] = completion
+        exchange["response"] = response
+        expanded.append(exchange)
+    result = dict(payload)
+    result["exchanges"] = expanded
+    return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,8 +188,56 @@ class HarnessRun(RewardRecording):
     def to_dict(self) -> dict[str, object]:
         return dict(to_jsonable(self))
 
+    def to_compact_dict(self) -> dict[str, object]:
+        """Serialize exchanges with prompt token deltas instead of repeated prefixes."""
+        payload = self.to_dict()
+        encoded_exchanges: list[dict[str, object]] = []
+        previous_prompt: tuple[int, ...] = ()
+        for exchange in self.exchanges:
+            exchange_payload = dict(to_jsonable(exchange))
+            raw_response = exchange_payload.get("response")
+            if not isinstance(raw_response, Mapping):
+                raise ValueError("exchange response must be an object")
+            response = dict(raw_response)
+            raw_completion = response.get("completion")
+            if not isinstance(raw_completion, Mapping):
+                raise ValueError("exchange completion must be an object")
+            completion = dict(raw_completion)
+            prompt = tuple(int(token) for token in completion.pop("prompt_token_ids", ()))
+            common = _common_prefix_length(previous_prompt, prompt)
+            completion["prompt_common_prefix"] = common
+            completion["prompt_token_suffix"] = list(prompt[common:])
+            response["completion"] = completion
+            exchange_payload["response"] = response
+            encoded_exchanges.append(exchange_payload)
+            previous_prompt = prompt
+        payload["format"] = RUN_STORAGE_FORMAT
+        payload["exchanges"] = encoded_exchanges
+        return payload
+
+    def to_index_dict(self) -> dict[str, object]:
+        """Return the small lookup record written beside the canonical JSONL."""
+        return {
+            "id": self.id,
+            "task_id": self.task.id,
+            "group_id": self.group_id,
+            "sample_index": self.sample_index,
+            "harness_name": self.harness_name,
+            "model_version": self.model_version,
+            "success": self.success,
+            "total_reward": self.total_reward,
+            "exit_code": self.exit_code,
+            "timed_out": self.timed_out,
+            "error": self.error,
+            "model_calls": len(self.exchanges),
+            "response_tokens": sum(
+                len(exchange.response.completion.response_token_ids) for exchange in self.exchanges
+            ),
+        }
+
     @classmethod
     def from_dict(cls, payload: Mapping[str, object]) -> HarnessRun:
+        payload = _expand_compact_run(payload)
         task_payload = payload["task"]
         if not isinstance(task_payload, Mapping):
             raise ValueError("run task must be an object")
