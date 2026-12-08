@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from trailrig.errors import ConfigurationError
@@ -20,6 +21,7 @@ from trailrig.gateway.backends import (
     PyTriOSamplingBackend,
     ScriptedCounterBackend,
 )
+from trailrig.plugins import load_plugin
 
 
 def create_reward(config: ExternalConfig) -> Any:
@@ -67,10 +69,19 @@ def create_reward(config: ExternalConfig) -> Any:
             cpu_period=int(config.reward.get("cpu_period", 100000)),
             partial=bool(config.reward.get("partial", False)),
         )
+    if kind == "python":
+        plugin_class = config.reward.get("class")
+        project_root = config.reward.get("project_root")
+        if not isinstance(plugin_class, str) or not isinstance(project_root, str):
+            raise ConfigurationError("python rewards require class and project_root")
+        plugin = load_plugin(plugin_class, project_root=Path(project_root))
+        if not callable(getattr(plugin, "score", None)):
+            raise ConfigurationError(f"python reward {plugin_class!r} has no score() method")
+        return plugin
     raise ConfigurationError(
         f"unsupported external reward {kind!r}; "
         "available: counter, files, humaneval, host_humaneval, "
-        "sandbox_humaneval, sandbox_pytest"
+        "sandbox_humaneval, sandbox_pytest, python"
     )
 
 
@@ -87,9 +98,23 @@ def create_backend(
                 "scripted_counter supports external-eval only; use a PyTRIO backend for training"
             )
         return ScriptedCounterBackend(), None
+    if kind == "python":
+        if training:
+            raise ConfigurationError(
+                "python model backends currently support sampling only; "
+                "use backend.kind=pytrio for training"
+            )
+        plugin_class = config.backend.get("class")
+        project_root = config.backend.get("project_root")
+        if not isinstance(plugin_class, str) or not isinstance(project_root, str):
+            raise ConfigurationError("python backends require class and project_root")
+        plugin = load_plugin(plugin_class, project_root=Path(project_root))
+        if not callable(getattr(plugin, "complete", None)):
+            raise ConfigurationError(f"python backend {plugin_class!r} has no complete() method")
+        return plugin, None
     if kind != "pytrio":
         raise ConfigurationError(
-            f"unsupported external backend {kind!r}; available: scripted_counter, pytrio"
+            f"unsupported external backend {kind!r}; available: scripted_counter, pytrio, python"
         )
     try:
         import pytrio

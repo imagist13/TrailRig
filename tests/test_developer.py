@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import yaml
+
 from trailrig import __version__
 from trailrig.api import API_VERSION, DeveloperConfig, inspect, run
 from trailrig.developer import service as developer_service
@@ -10,7 +12,7 @@ from trailrig.developer.service import doctor_payload, init_project
 
 def test_public_api_exposes_developer_contracts() -> None:
     assert API_VERSION == "0.5"
-    assert __version__ == "0.5.1"
+    assert __version__ == "0.5.2"
     assert callable(run)
     assert callable(inspect)
     assert DeveloperConfig.__module__ == "trailrig.developer.config"
@@ -81,3 +83,52 @@ def test_sandbox_run_reuses_go_distributed_training_path(
     assert captured["workers"] == 1
     assert captured["capacity"] == 1
     assert Path(str(captured["config_path"])).suffix == ".json"
+
+
+def test_project_can_override_model_backend(tmp_path: Path) -> None:
+    project = init_project(tmp_path / "backend-plugin", name="backend-plugin")
+    (project / "backend_plugin.py").write_text(
+        """
+import json
+import re
+
+from trailrig.api import Completion, GatewayCompletion
+
+
+class DemoBackend:
+    model_version = "demo-backend"
+
+    def complete(self, request, *, session_id="default"):
+        text = "\\n".join(str(message.get("content", "")) for message in request.messages)
+        match = re.search(r"Start at (-?\\d+).*Add (-?\\d+)", text, re.DOTALL | re.IGNORECASE)
+        if match is None:
+            raise ValueError("test backend could not read task")
+        payload = {"tool": "answer", "arguments": {"value": int(match[1]) + int(match[2])}}
+        response = json.dumps(payload)
+        return GatewayCompletion(
+            completion=Completion(
+                text=response,
+                prompt_token_ids=(1, 2),
+                response_token_ids=(3, 4),
+                response_logprobs=(-0.1, -0.1),
+            )
+        )
+""",
+        encoding="utf-8",
+    )
+    config_path = project / "trailrig.yaml"
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config["backend"] = {
+        "kind": "python",
+        "class": "backend_plugin:DemoBackend",
+        "model": "demo-backend",
+    }
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+
+    doctor = doctor_payload(config_path)
+    payload = run(config_path)
+
+    assert doctor["ok"] is True
+    assert any(check["name"] == "backend plugin" and check["ok"] for check in doctor["checks"])
+    assert any(check["name"] == "reward plugin" and check["ok"] for check in doctor["checks"])
+    assert payload["summary"]["success_rate"] == 1.0

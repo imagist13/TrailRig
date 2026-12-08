@@ -1,6 +1,6 @@
 # TrailRig 开发者指南
 
-> 版本：v0.5 Developer Preview
+> 版本：v0.5.2 Developer Preview
 
 TrailRig 0.5 提供一条不依赖 PyTRIO、Go 或 Linux 的本地开发路径。它用于接入
 自己的 CLI Agent、验证任务与奖励，并生成可检查的轨迹。
@@ -23,6 +23,7 @@ trailrig inspect runs/<run-id>
 my-agent/
 ├── trailrig.yaml
 ├── harness.py
+├── rewards/counter.py
 ├── tasks/counter.json
 ├── runs/
 └── README.md
@@ -53,7 +54,8 @@ harness:
     TRAILRIG_MAX_TURNS: "4"
 
 reward:
-  kind: counter
+  kind: python
+  class: rewards.counter:CounterReward
 
 training:
   algorithm: grpo
@@ -101,6 +103,9 @@ runtime:
   state_dir: .trailrig/state
 ```
 
+也可以使用 `TRAILRIG_GO_DIR` 和 `TRAILRIG_BIN_DIR` 环境变量。源码安装时会自动
+发现当前仓库的 `go/`；预编译部署可以只提供 `bin_dir`。
+
 ## Harness 契约
 
 Harness 从环境变量读取任务和运行信息，并把结果写入
@@ -131,11 +136,57 @@ from trailrig.api import run_sandbox
 sandbox_result = run_sandbox("trailrig.yaml", train=False)
 ```
 
-`TrailRig 0.5` 只承诺 `trailrig.api` 中的契约；其他模块仍属于内部实现，可能在
-0.6 调整。
+`TrailRig 0.5.2` 只承诺 `trailrig.api` 中的契约；其他模块仍属于内部实现，可能在
+后续版本调整。
+
+## 项目级插件
+
+Reward 和采样式 ModelBackend 可以直接使用项目 Python 代码。
+
+```yaml
+reward:
+  kind: python
+  class: rewards.my_reward:MyReward
+
+backend:
+  kind: python
+  class: backends.my_backend:MyBackend
+```
+
+Reward 实现：
+
+```python
+from trailrig.api import RewardResult, RunResult, Task
+
+
+class MyReward:
+    def score(self, task: Task, run: RunResult) -> RewardResult:
+        ...
+```
+
+ModelBackend 实现：
+
+```python
+from trailrig.api import ChatCompletionRequest, GatewayCompletion
+
+
+class MyBackend:
+    model_version = "my-backend-v1"
+
+    def complete(
+        self,
+        request: ChatCompletionRequest,
+        *,
+        session_id: str = "default",
+    ) -> GatewayCompletion:
+        ...
+```
+
+项目级 ModelBackend 当前只支持采样。训练继续使用 `backend.kind=pytrio` 和现有
+Go sandbox + PyTRIO/GRPO 路径。
 
 ## 当前边界
 
-- 自定义 Python reward 插件与训练后端插件属于 0.6 范围。
+- 自定义训练后端插件仍属于后续范围；当前训练后端是 PyTRIO。
 - CLI Harness 必须自行通过 ModelGateway 发起模型请求。
 - `trailrig dev` 默认只运行一个任务，使用 `--max-tasks` 可扩大本次验证范围。

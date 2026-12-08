@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import shutil
 import sys
@@ -113,11 +114,57 @@ def doctor_payload(config_path: str | Path | None = None) -> dict[str, Any]:
             backend_kind = str(config.backend.get("kind"))
             add(
                 "backend",
-                backend_kind in ("scripted_counter", "pytrio"),
+                backend_kind in ("scripted_counter", "pytrio", "python"),
                 backend_kind,
             )
+            if backend_kind == "python":
+                from trailrig.plugins import load_plugin
+
+                try:
+                    load_plugin(
+                        str(config.backend.get("class", "")),
+                        project_root=config.project_root,
+                    )
+                except ConfigurationError as exc:
+                    add("backend plugin", False, str(exc))
+                else:
+                    add("backend plugin", True, str(config.backend["class"]))
+            if config.reward.get("kind") == "python":
+                from trailrig.plugins import load_plugin
+
+                try:
+                    reward = load_plugin(
+                        str(config.reward.get("class", "")),
+                        project_root=config.project_root,
+                    )
+                except ConfigurationError as exc:
+                    add("reward plugin", False, str(exc))
+                else:
+                    add(
+                        "reward plugin",
+                        callable(getattr(reward, "score", None)),
+                        str(config.reward["class"]),
+                    )
             runtime_mode = str(config.runtime.get("mode", "sandbox"))
             sandbox_ready = platform.system() == "Linux"
+            runtime_source: Path | None = None
+            if sandbox_ready:
+                try:
+                    runtime_source = _resolve_go_dir(config.project_root, config.runtime)
+                except ConfigurationError:
+                    runtime_source = None
+                configured_bin = _resolve_runtime_directory(
+                    config.project_root,
+                    config.runtime.get("bin_dir"),
+                    "TRAILRIG_BIN_DIR",
+                )
+                configured_binaries = configured_bin is not None and all(
+                    (configured_bin / name).is_file() for name in ("trailrigd", "trailrig-worker")
+                )
+                path_binaries = all(
+                    shutil.which(name) is not None for name in ("trailrigd", "trailrig-worker")
+                )
+                sandbox_ready = runtime_source is not None or configured_binaries or path_binaries
             add(
                 "runtime",
                 sandbox_ready or runtime_mode == "local",
@@ -269,6 +316,23 @@ def run_application(
 
     external = developer.to_external()
     runtime = developer.runtime
+    go_dir = _resolve_go_dir(developer.project_root, runtime)
+    bin_dir = _resolve_runtime_directory(
+        developer.project_root,
+        runtime.get("bin_dir"),
+        "TRAILRIG_BIN_DIR",
+    )
+    has_binaries = bin_dir is not None and all(
+        (bin_dir / name).is_file() for name in ("trailrigd", "trailrig-worker")
+    )
+    has_path_binaries = all(
+        shutil.which(name) is not None for name in ("trailrigd", "trailrig-worker")
+    )
+    if go_dir is None and not has_binaries and not has_path_binaries:
+        raise ConfigurationError(
+            "Go sandbox source or binaries were not found; set runtime.go_dir "
+            "to the TrailRig go/ directory, runtime.bin_dir, or TRAILRIG_GO_DIR"
+        )
     with tempfile.TemporaryDirectory(prefix="trailrig-developer-") as directory:
         effective = Path(directory) / "trailrig.json"
         effective.write_text(
@@ -285,8 +349,8 @@ def run_application(
             save_every=save_every,
             seed=seed,
             capacity=capacity or int(runtime.get("capacity", 1)),
-            go_dir=_runtime_path(developer.project_root, runtime.get("go_dir")),
-            bin_dir=_runtime_path(developer.project_root, runtime.get("bin_dir")),
+            go_dir=go_dir,
+            bin_dir=bin_dir,
             control_binary=(
                 str(_runtime_path(developer.project_root, runtime["control_binary"]))
                 if runtime.get("control_binary")
@@ -311,6 +375,35 @@ def _runtime_path(project_root: Path, value: object) -> Path | None:
         raise ConfigurationError("runtime paths must be non-empty strings")
     path = Path(value).expanduser()
     return path.resolve() if path.is_absolute() else (project_root / path).resolve()
+
+
+def _resolve_runtime_directory(
+    project_root: Path,
+    configured: object,
+    environment_name: str,
+) -> Path | None:
+    value = configured if configured is not None else os.environ.get(environment_name)
+    return _runtime_path(project_root, value)
+
+
+def _resolve_go_dir(project_root: Path, runtime: dict[str, Any]) -> Path | None:
+    configured = runtime.get("go_dir")
+    if configured is not None:
+        path = _runtime_path(project_root, configured)
+        if path is None or not (path / "go.mod").is_file():
+            raise ConfigurationError(f"runtime.go_dir does not contain go.mod: {path}")
+        return path
+    environment = os.environ.get("TRAILRIG_GO_DIR")
+    if environment:
+        path = _runtime_path(project_root, environment)
+        if path is None or not (path / "go.mod").is_file():
+            raise ConfigurationError(f"TRAILRIG_GO_DIR does not contain go.mod: {path}")
+        return path
+    candidates = (
+        project_root / "go",
+        Path(__file__).resolve().parents[3] / "go",
+    )
+    return next((path for path in candidates if (path / "go.mod").is_file()), None)
 
 
 def inspect_run_data(run_dir: str | Path) -> dict[str, object]:

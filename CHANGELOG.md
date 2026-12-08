@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2
+
+- Add project-local Python Reward and sampling ModelBackend plugins.
+- Resolve Go runtime source and binaries from YAML, environment variables, source checkouts, or `PATH`.
+- Add PEP 639 package metadata, project links, release tooling, and a Trusted Publishing workflow.
+
 ## 0.5.1
 
 - Route `trailrig run` and YAML-backed `eval` through the existing Go static-shard sandbox.

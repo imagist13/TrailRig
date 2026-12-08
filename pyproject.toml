@@ -1,15 +1,17 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "trailrig"
-version = "0.5.1"
+version = "0.5.2"
 description = "A harness-first reinforcement learning framework for LLM agents."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "TrailRig contributors" }]
+keywords = ["agent", "harness", "llm", "reinforcement-learning", "sandbox"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Programming Language :: Python :: 3.11",
@@ -20,13 +22,21 @@ dependencies = [
   "PyYAML>=6.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/imagist13/TrailRig"
+Repository = "https://github.com/imagist13/TrailRig"
+Issues = "https://github.com/imagist13/TrailRig/issues"
+Changelog = "https://github.com/imagist13/TrailRig/blob/main/CHANGELOG.md"
+
 [project.scripts]
 trailrig = "trailrig.cli:main"
 
 [project.optional-dependencies]
 dev = [
+  "build>=1.2",
   "pytest>=8",
   "ruff>=0.6",
+  "twine>=5",
 ]
 pytrio = [
   "pytrio>=0.2.10,<0.3",
@@ -48,6 +58,7 @@ trailrig = [
   "templates/developer/*.md.tmpl",
   "templates/developer/*.py.tmpl",
   "templates/developer/*.yaml.tmpl",
+  "templates/developer/rewards/*.py.tmpl",
   "templates/developer/tasks/*.json",
 ]
 

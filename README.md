@@ -10,7 +10,7 @@ TrailRig 不在 Agent 内部加钩子。Pi、Claude Code、Codex 或任意支持
 协议的 Harness 原样运行；TrailRig 记录真实模型调用、工具结果与奖励，再把这些
 轨迹交给 GRPO 和 PyTRIO 训练。
 
-`v0.5.1` · Python `>=3.11` · MIT
+`v0.5.2` · Python `>=3.11` · MIT
 
 ![TrailRig 训练闭环](docs/assets/trailrig-overview.svg)
 
@@ -118,6 +118,7 @@ docs/            技术文档、实验记录和开发计划
 | 文档 | 内容 |
 |---|---|
 | [开发者指南](docs/developer-guide.md) | YAML 配置、`init/dev/inspect` 与公开 API |
+| [发布指南](docs/releasing.md) | PyPI Trusted Publishing 与发布门禁 |
 | [技术指南](docs/technical-guide.md) | 架构、契约、配置、CLI、产物和开发流程 |
 | [架构说明](docs/architecture.md) | Agent loop、轨迹与训练设计 |
 | [协议接入](docs/protocols.md) | Chat / Anthropic Messages / Responses |

@@ -97,6 +97,10 @@ class DeveloperConfig:
             network=str(harness_payload.get("network", "host")),
         )
         reward = _mapping(payload, "reward", default={"kind": "counter"})
+        if reward.get("kind") == "python":
+            plugin_class = reward.get("class")
+            if not isinstance(plugin_class, str) or not plugin_class.strip():
+                raise ConfigurationError("reward.class is required when reward.kind=python")
         training = _mapping(
             payload,
             "training",
@@ -156,8 +160,14 @@ class DeveloperConfig:
             raise ConfigurationError("harness.timeout_seconds must be positive")
         if self.harness.network not in ("host", "none", "bridge"):
             raise ConfigurationError("harness.network must be host, none, or bridge")
-        if self.backend.get("kind") not in ("scripted_counter", "pytrio"):
-            raise ConfigurationError("backend.kind must be mock, scripted_counter, or pytrio")
+        if self.backend.get("kind") not in ("scripted_counter", "pytrio", "python"):
+            raise ConfigurationError(
+                "backend.kind must be mock, scripted_counter, pytrio, or python"
+            )
+        if self.backend.get("kind") == "python":
+            plugin_class = self.backend.get("class")
+            if not isinstance(plugin_class, str) or not plugin_class.strip():
+                raise ConfigurationError("backend.class is required when backend.kind=python")
         if self.runtime.get("mode") not in ("local", "sandbox"):
             raise ConfigurationError("runtime.mode must be local or sandbox")
         for key in ("workers", "capacity"):
@@ -174,10 +184,18 @@ class DeveloperConfig:
             output_dir=self.output_dir,
             group_size=self.group_size,
             model=str(self.backend.get("model", self.harness.name)),
-            backend=dict(self.backend),
+            backend=(
+                {**self.backend, "project_root": str(self.project_root)}
+                if self.backend.get("kind") == "python"
+                else dict(self.backend)
+            ),
             harness=self.harness,
             training=dict(self.training),
-            reward=dict(self.reward),
+            reward=(
+                {**self.reward, "project_root": str(self.project_root)}
+                if self.reward.get("kind") == "python"
+                else dict(self.reward)
+            ),
             tracking=dict(self.tracking) if self.tracking is not None else None,
             task_split=None,
             max_tasks=self.max_tasks,

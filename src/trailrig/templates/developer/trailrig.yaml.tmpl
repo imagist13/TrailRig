@@ -20,7 +20,8 @@ harness:
     TRAILRIG_MAX_TURNS: "4"
 
 reward:
-  kind: counter
+  kind: python
+  class: rewards.counter:CounterReward
 
 training:
   algorithm: grpo

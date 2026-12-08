@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
-from trailrig.contracts import RewardResult, Task
+from trailrig.contracts import Completion, RewardResult, Task
 from trailrig.developer.config import DeveloperConfig, load_config
 from trailrig.developer.service import (
     doctor_payload,
@@ -79,11 +79,16 @@ def run_sandbox(
 
 __all__ = [
     "API_VERSION",
+    "ChatCompletionRequest",
+    "Completion",
     "DeveloperConfig",
+    "GatewayCompletion",
     "HarnessSpec",
     "ModelBackend",
     "Reward",
     "RunResult",
+    "RewardResult",
+    "Task",
     "doctor_payload",
     "init_project",
     "inspect",
